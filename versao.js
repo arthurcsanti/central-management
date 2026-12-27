@@ -1,1 +1,1 @@
-var VERSAO = 'fa40ecc9c6';
+var VERSAO = 'ba71d69243';

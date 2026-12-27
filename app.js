@@ -245,12 +245,20 @@ var App = (function () {
   // ---------- ajustes ----------
   function frase(s) {
     var p = pl(s.pend, 'mudança esperando', 'mudanças esperando');
-    return { semid: 'Guardado só neste aparelho. O Google Drive ainda não foi ligado.', desligado: 'Guardado neste aparelho. Ligue o Google Drive para juntar com o computador.', renovar: 'O acesso do Google venceu. ' + (s.pend ? p.charAt(0).toUpperCase() + p.slice(1) + ' para subir.' : 'Toque para receber o que mudou.'), offline: 'Sem internet. ' + (s.pend ? (s.pend === 1 ? '1 mudança guardada neste aparelho.' : s.pend + ' mudanças guardadas neste aparelho.') : 'Você pode continuar usando.'), enviando: 'Falando com o Google Drive...', espera: 'Guardado neste aparelho. Falta subir para o Drive.', salvo: 'Salvo no Drive ' + (s.em ? brh(s.em) : ''), erro: s.txt }[s.k];
+    return { semid: 'Guardado só neste aparelho. O Google Drive ainda não foi ligado.', desligado: 'Guardado neste aparelho. Ligue o Google Drive para juntar com o computador.', renovar: 'O acesso do Google venceu. ' + (s.pend ? p.charAt(0).toUpperCase() + p.slice(1) + ' para subir.' : 'Toque para receber o que mudou.'), offline: 'Sem internet. ' + (s.pend ? (s.pend === 1 ? '1 mudança guardada neste aparelho.' : s.pend + ' mudanças guardadas neste aparelho.') : 'Você pode continuar usando.'), enviando: 'Falando com o Google Drive...', espera: 'Guardado neste aparelho. Falta subir para o Drive.', ligado: 'Google Drive ligado. Ainda não há nada para subir.', salvo: 'Salvo no Drive ' + (s.em ? brh(s.em) : ''), erro: s.txt }[s.k];
+  }
+  function bola(c) { return '<i class="bola" style="background:linear-gradient(135deg,' + c.join(',') + ')"></i>'; }
+  function aparencia(m) {
+    var t = Visual.arruma(T().tema), d = Visual.data(hoje()), l = [['liquid', 'Liquid Glass', t.c], ['data', d ? 'Data: ' + d[0] : 'Tema da data', d ? d.slice(1) : t.c]].concat(Object.keys(TEMAS.lista).map(function (k) { var x = TEMAS.lista[k][m.escuro ? 'escuro' : 'claro']; return [k, TEMAS.lista[k].nome, [x.ac, x.cx, x.bg]]; }));
+    function op(a, v, on, c, nome) { return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + !!on + '" data-a="' + a + '" data-v="' + e(v) + '">' + bola(c) + '<span>' + e(nome) + '</span></button>'; }
+    return seg('escuro', [['', 'Claro'], ['1', 'Escuro']], m.escuro ? '1' : '') + '<div class="temas">' + l.map(function (x) { return op('tema', x[0], t.p === x[0], x[2], x[1]); }).join('') + '</div>'
+      + (t.p === 'liquid' ? '<h3 class="topo">Cores do vidro</h3><div class="temas">' + TEMAS.vidros.map(function (x) { return op('vidro', x.slice(1).join(','), x.slice(1).join() === t.c.join(), x.slice(1), x[0]); }).join('') + '</div><div class="linha topo">' + t.c.map(function (x, i) { return '<label class="cor"><input type="color" data-m="cor" data-v="' + i + '" value="' + e(x) + '"><span>Cor ' + (i + 1) + '</span></label>'; }).join('') + '</div>' : '')
+      + (t.p === 'data' ? '<p class="mudo topo">' + (d ? 'Hoje: ' + e(d[0]) + '. Muda sozinho conforme o dia.' : 'Hoje não há tema de data: fica o Liquid Glass.') + '</p>' : '') + '<p class="mudo topo">O tema vale em todos os seus celulares e tablets ligados ao mesmo Drive. Claro ou escuro é só deste aparelho.</p>';
   }
   V.cfg = function () {
     var s = Nuvem.estado(), c = N.cfg(T()), m = Dados.meta();
     return cab('Ajustes') + '<div class="gm">' + cx('Google Drive', '<p id="cfg_drive">' + e(frase(s)) + '</p><div class="linha">' + (s.k === 'semid' ? '' : bt('conectar', s.k === 'desligado' ? 'Ligar o Google Drive' : 'Renovar o acesso', '', 'p') + (m.conta ? bt('sinc', 'Sincronizar agora') + bt('trocaConta', 'Trocar de conta', '', 'm') : '')) + '</div><p class="mudo topo">Os dados ficam neste aparelho e no seu Google Drive, na pasta Central Management. Nada vai para o GitHub.</p>')
-      + cx('Aparência', seg('tema', [['', 'Claro'], ['1', 'Escuro']], m.escuro ? '1' : ''))
+      + cx('Aparência', aparencia(m))
       + cx('Horários dos perfis', '<div class="c2">' + [['profDe', 'Profissional começa'], ['profAte', 'Pessoal começa'], ['pessAte', 'Acadêmico começa'], ['acadAte', 'Acadêmico termina']].map(function (x) { return campo(x[1], 'cfg.' + x[0], c[x[0]], { tipo: 'time' }); }).join('') + '</div>' + campo('Limite de tarefas por dia no fim de semana', 'cfg.limiteFds', c.limiteFds, { op: [240, 360, 480, 600].concat([240, 360, 480, 600].indexOf(+c.limiteFds) < 0 ? [+c.limiteFds] : []).map(function (x) { return [x, hm(x)]; }) }) + bt('guardaCfg', 'Guardar horários', '', 'p'))
       + cx('Este aparelho', kv('Nome no Drive', e(m.ap)) + kv('Versão', typeof VERSAO === 'string' ? VERSAO : 'teste')) + '</div>';
   };
@@ -369,12 +377,14 @@ var App = (function () {
     mandaPed: function () { var t = v('ped.t').trim(); if (!t) return toast('Escreva o pedido.', true); return grava(pedido('livre', '', t), 'Pedido guardado. O Claude responde quando o computador ligar.', function () { limpa('ped.'); }); }, copiaMgt: function () { copia(MGT, 'Modelo copiado. Cole na ação Texto do atalho.'); }, copiaResp: function (id) { copia(Dados.pega(id).resposta, 'Resposta copiada.'); },
     pedeApagar: function (id) { abre('apagar', { id: id }); }, apaga: function (id) { fecha(); return Dados.apagar(id).then(function () { Nuvem.mudou(); des(); toast('Apagado.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
 
-    conectar: function () { Nuvem.conectar(function (er) { des(); toast(er || (Nuvem.estado().k === 'salvo' ? 'Google Drive ligado.' : frase(Nuvem.estado())), !!er); }); }, sinc: function () { if (Nuvem.estado().k === 'renovar') return A.conectar(); return Nuvem.sincronizar().then(function () { toast(frase(Nuvem.estado())); }); },
+    conectar: function () { Nuvem.conectar(function (er) { des(); toast(er || (/^(salvo|ligado)$/.test(Nuvem.estado().k) ? 'Google Drive ligado.' : frase(Nuvem.estado())), !!er); }); }, sinc: function () { if (Nuvem.estado().k === 'renovar') return A.conectar(); return Nuvem.sincronizar().then(function () { toast(frase(Nuvem.estado())); }); },
     trocaConta: function () { abre('conta', {}); }, desligaConta: function () { fecha(); return Nuvem.desligar().then(function () { des(); toast('Agora toque em Ligar o Google Drive e escolha a conta.'); }); },
-    tema: function (x) { return Dados.ajustar({ escuro: x ? 1 : 0 }).then(des, function () { toast('Não consegui gravar neste aparelho.', true); }); },
+    tema: function (x) { return poeTema({ p: x }); }, vidro: function (x) { return poeTema({ c: x.split(',') }); },
+    escuro: function (x) { return Dados.ajustar({ escuro: x ? 1 : 0 }).then(des, function () { toast('Não consegui gravar neste aparelho.', true); }); },
     guardaCfg: function () { var o = {}, k = ['profDe', 'profAte', 'pessAte', 'acadAte'], m; k.forEach(function (x) { o[x] = $('cfg_' + x).value; }); m = k.map(function (x) { return N.minutos(o[x]); }); if (m.indexOf(null) >= 0 || !(m[0] < m[1] && m[1] <= m[2] && m[2] <= m[3])) return toast('Os horários precisam estar em ordem.', true); o.limiteFds = +$('cfg_limiteFds').value; return grava(function (t) { return Object.assign(N.cfg(t), { apagado: undefined }, o); }, 'Horários guardados.', function () { limpa('cfg.'); }); },
     instalarOk: function () { fecha(); return Dados.ajustar({ visto: 1 }).then(des, des); }
   };
+  function poeTema(o) { return grava(function (t) { return Object.assign({}, t.tema, { id: 'tema', tipo: 'cfg', apagado: undefined }, Visual.arruma(t.tema), o); }); }
   function poeSaude(t) { var o = N.lerSaude(t); if (!o) return toast('Não reconheci os dados. Rode o Atalho e cole o texto inteiro, que começa com MGT1.', true); return grava(function (tt) { var a = tt[o.id]; return Object.assign({}, a && !a.apagado ? a : {}, o); }, 'Saúde de ' + brs(o.dia) + ' guardada.', function () { fecha(); limpa('sd.'); }); }
   // resposta aberta: grava ao trocar de questão ou ao sair do campo
   async function guardaAberta() { var k = Object.keys(R).filter(function (x) { return x.indexOf('ab.') === 0; }), i, p, ok = true; for (i = 0; i < k.length; i++) { p = k[i].split('.'); ok = await umaAberta(k[i], p[1], p.slice(2).join('.')) && ok; } return ok; }
@@ -397,14 +407,21 @@ var App = (function () {
   // ---------- moldura ----------
   function barra() {
     var s = Nuvem.estado(), x = $('aviso'), t = frase(s), at = /renovar|erro|desligado|offline/.test(s.k) || (s.k === 'espera' && s.pend > 0);
-    $('estado').className = 'st ' + s.k; $('estado').textContent = { semid: 'Só neste aparelho', desligado: 'Drive desligado', renovar: 'Renovar acesso', offline: 'Sem internet', enviando: 'Enviando', espera: 'Falta subir', salvo: 'Salvo no Drive', erro: 'Atenção' }[s.k];
+    $('estado').className = 'st ' + s.k; $('estado').textContent = { semid: 'Só neste aparelho', desligado: 'Drive desligado', renovar: 'Renovar acesso', offline: 'Sem internet', enviando: 'Enviando', espera: 'Falta subir', ligado: 'Drive ligado', salvo: 'Salvo no Drive', erro: 'Atenção' }[s.k];
     x.className = at ? 'on ' + s.k : ''; x.innerHTML = at ? '<span>' + e(t) + '</span>' + (/renovar|desligado/.test(s.k) || s.conta ? bt('conectar', s.k === 'renovar' ? 'Renovar' : s.conta ? 'Entrar' : 'Ligar', '', 'm') : s.k === 'erro' ? bt('sinc', 'Tentar agora', '', 'm') : '') : '';
-    if ($('cfg_drive')) $('cfg_drive').textContent = t;
+    if ($('cfg_drive')) $('cfg_drive').textContent = t; altura();
   }
   function digitando() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+  function pinta(m) {
+    var x = Visual.de(T().tema, !!m.escuro, hoje()), b = document.body, k, tc = document.querySelector('meta[name=theme-color]');
+    b.className = x.classe + (m.escuro ? ' escuro' : ''); ['m1', 'm2', 'm3'].forEach(function (y) { b.style.removeProperty('--' + y); }); for (k in x.k) b.style.setProperty('--' + k, x.k[k]);
+    document.documentElement.style.background = x.k.m1 || x.k.side; if (tc) tc.setAttribute('content', x.k.m1 || x.k.side);
+  }
+  // no Liquid Glass o conteúdo passa por baixo da barra: a tela começa depois dela, seja qual for a altura do aviso
+  function altura() { var a = $('aviso'), t = $('topo'); document.body.style.setProperty('--alto', ((a.className ? a.offsetTop + a.offsetHeight : t.offsetTop + t.offsetHeight) || 60) + 'px'); }
   function des() {
-    atrasado = false; var m = Dados.meta(), p = perfil(), tl = $('tela'), y = tl.scrollTop, mo = $('modal'), my = mo.scrollTop;
-    document.body.className = m.escuro ? 'escuro' : ''; $('app').style.setProperty('--ac', 'var(--' + p + ')'); var tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', m.escuro ? '#151A23' : '#FFFFFF');
+    atrasado = false; var m = Dados.meta(), tl = $('tela'), y = tl.scrollTop, mo = $('modal'), my = mo.scrollTop;
+    pinta(m);
     if (!V[E.tela]) E.tela = 'hoje';
     tl.innerHTML = '<div class="dentro">' + V[E.tela]() + '</div>'; tl.scrollTop = y;
     $('lado').innerHTML = TELAS.map(function (t) { return '<button type="button" class="' + (E.tela === t[0] ? 'on' : '') + '" data-a="ir" data-v="' + t[0] + '">' + ic(t[0]) + '<span>' + t[1] + '</span></button>'; }).join('') + bt('novaTarefa', ic('mais') + 'Nova tarefa', '', 'p');
@@ -427,8 +444,8 @@ var App = (function () {
   return {
     acoes: A, E: E, des: des,
     iniciar: async function () {
-      E.dia = hoje(); document.addEventListener('click', toque); document.addEventListener('input', digitou);
-      document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
+      E.dia = hoje(); document.addEventListener('click', toque); window.addEventListener('resize', altura); document.addEventListener('input', digitou);
+      document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (t.getAttribute && t.getAttribute('data-m') === 'cor') { var c = Visual.arruma(T().tema).c; c[+t.getAttribute('data-v')] = t.value.toUpperCase(); poeTema({ c: c }); } else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
       document.addEventListener('focusout', function () { setTimeout(function () { if (atrasado && !digitando()) des(); }, 300); }); document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && E.modal) A.fecha(); });
       try { await Dados.iniciar(); Object.assign(R, await Banco.ler('rasc')); } catch (x) { $('tela').innerHTML = '<div class="dentro">' + cx('Não consegui abrir a memória do app', '<p>Saia da navegação privada, confira o espaço livre e abra de novo.</p>') + '</div>'; return; }
       var ios = /iPhone|iPad|iPod/.test(navigator.userAgent), app = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);

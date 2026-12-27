@@ -164,12 +164,12 @@ var Nuvem = (function () {
     desligar: async function () { larga(); problema = ''; pastas = {}; await Dados.ajustar({ conta: '', meuId: '', enviado: 0, salvoEm: 0 }); avisa(); },
     ler: function (id) { return api(API + 'files/' + encodeURIComponent(id) + '?alt=media', {}, 300000).then(function (r) { return r.blob(); }); },
     texto: texto,
-    // k: semid, desligado, renovar, offline, enviando, erro, salvo, espera
+    // k: semid, desligado, renovar, offline, enviando, erro, salvo, espera, ligado (nada para subir ainda)
     estado: function () {
       var m = Dados.meta() || {}, pend = Math.max(0, (m.rev || 0) - (m.enviado || 0)) + arqs, k;
       if (Dados.velho()) { k = 'erro'; problema = problema || 'versao'; }
       else if (!ligado()) k = 'semid'; else if (navigator.onLine === false) k = 'offline'; else if (rodando) k = 'enviando';
-      else if (problema && problema !== 'renovar') k = 'erro'; else if (!vale()) k = m.conta ? 'renovar' : 'desligado'; else k = pend || !m.salvoEm ? 'espera' : 'salvo';
+      else if (problema && problema !== 'renovar') k = 'erro'; else if (!vale()) k = m.conta ? 'renovar' : 'desligado'; else k = pend ? 'espera' : m.salvoEm ? 'salvo' : 'ligado';
       return { k: k, pend: pend, em: m.salvoEm || 0, txt: k === 'erro' ? texto(problema) : '', conta: problema === 'conta' };
     }
   };

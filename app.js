@@ -97,9 +97,9 @@ var App = (function () {
       .concat(L('trabalho', function (x) { return x.vence === dia; }).map(function (x) { return { id: x.id, tipo: 'trabalho', area: 'acad', t: 'Entrega: ' + x.t }; }))
       .concat(L('viagem', function (x) { return x.de <= dia && x.ate >= dia; }).map(function (x) { return { id: x.id, tipo: 'viagem', area: 'pess', t: 'Viagem: ' + x.t }; }))
       .concat(Agenda.dia(dia).filter(function (g) { return !L('evento', function (x) { return x.dia === g.dia && String(x.t).trim().toLowerCase() === g.t.toLowerCase(); }).length; }))
-      .concat(cenDatas(dia, dia));
+      .concat(contasDoDia(dia)).concat(cenDatas(dia, dia));
   }
-  function linhaEv(x) { return '<div class="kv a-' + e(x.area) + '"><span><span class="pt"></span> <b>' + (x.hora ? e(x.hora) + ' ' : '') + e(x.t) + '</b>' + (x.nota ? '<br><span class="mudo">' + e(x.nota) + '</span>' : '') + '</span>' + (x.tipo === 'goo' ? (x.link ? fora(x.link, 'Abrir') : '') : x.tipo === 'cen' ? '' : bt('abreEv', 'Abrir', x.id, 'm')) + '</div>'; }
+  function linhaEv(x) { return '<div class="kv a-' + e(x.area) + '"><span><span class="pt"></span> <b>' + (x.hora ? e(x.hora) + ' ' : '') + e(x.t) + '</b>' + (x.nota ? '<br><span class="mudo">' + e(x.nota) + '</span>' : '') + '</span>' + (x.tipo === 'goo' ? (x.link ? fora(x.link, 'Abrir') : '') : x.tipo === 'cen' ? '' : x.tipo === 'conta' ? bt('ir', 'Abrir', 'fin', 'm') : bt('abreEv', 'Abrir', x.id, 'm')) + '</div>'; }
   function fora(u, t) { return '<a class="bt m" href="' + e(u) + '" target="_blank" rel="noopener noreferrer">' + t + '</a>'; }
   // cenário do mercado: o computador grava o registro 'cenario' com o que a Central Cenário leu dos e-mails
   function cenario() { var c = T().cenario; return c && !c.apagado ? c : {}; }
@@ -251,12 +251,63 @@ var App = (function () {
     if (!f.preco) return o + vazio('Preencha o preço para ver se cabe.');
     return '<div class="gr">' + (r.meses < 0 ? 'Não cabe no limite' : r.meses === 0 ? 'O limite dá hoje' : 'Limite em ' + pl(r.meses, 'mês', 'meses')) + '</div>' + kv('Limite livre', rs(r.livre)) + kv('Parcela, sem juros', rs(r.parcela)) + kv('Sobra por mês', rs(r.sobra)) + o + '<p class="sel largo ' + (r.cabe ? 'ok">A parcela cabe na sobra. Ficam ' + rs(r.sobra - r.parcela) + ' por mês.' : 'err">A parcela passa da sobra em ' + rs(r.parcela - r.sobra) + '.') + '</p>';
   }
+  // ---------- contas, cartões e mensalidade (as regras são do pagar.js, o mesmo arquivo do computador) ----------
+  var CATS = ['Moradia', 'Mercado', 'Alimentação', 'Transporte', 'Saúde', 'Lazer', 'Assinaturas', 'Compras', 'Educação', 'Salário', 'Outras entradas', 'Entre contas', 'Outros'], CHAVES = [['celular', 'Celular'], ['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['email', 'E-mail'], ['aleatoria', 'Chave aleatória']];
+  function mesFin() { return E.finMes || hoje().slice(0, 7); }
+  function nomeMes(m) { return MES[+m.slice(5, 7) - 1] + ' de ' + m.slice(0, 4); }
+  function itemMes(id) { return Pagar.fluxo(T(), mesFin(), hoje()).itens.filter(function (x) { return x.id === id; })[0]; }
+  var gmes = { de: null, m: {} };
+  function contasDoDia(dia) {
+    var t = T(), m = dia.slice(0, 7); if (gmes.de !== t) gmes = { de: t, m: {} }; if (!gmes.m[m]) gmes.m[m] = Pagar.doMes(t, m);
+    return gmes.m[m].filter(function (x) { return x.dia === dia; }).map(function (x) { return { id: x.id, tipo: 'conta', area: 'fin', t: (x.pago ? 'Paga: ' : 'Vence: ') + x.t }; });
+  }
+  function cxContas() {
+    var f = Pagar.fluxo(T(), mesFin(), hoje()), rep = L('conta', function (c) { return c.papel === 'cartao' || c.papel === 'fixa'; });
+    function nu(t, x) { return '<div><span class="mudo">' + t + '</span><b>' + Pagar.rs(x) + '</b></div>'; }
+    return cx(nomeMes(mesFin()), '<div class="linha">' + bt('finMes', 'Anterior', -1, 'm') + bt('finMes', 'Próximo', 1, 'm') + (mesFin() !== hoje().slice(0, 7) ? bt('finMes', 'Este mês', 0, 'm') : '') + '</div><div class="flx">' + nu('Entrou', f.entrou) + nu('Saiu', f.saiu) + nu('Falta pagar', f.falta) + nu('Deve sobrar', f.previsto) + '</div>'
+      + (f.semValor ? '<p class="sel avi largo">' + pl(f.semValor, 'conta está sem valor', 'contas estão sem valor') + '</p>' : '')
+      + (f.itens.length ? f.itens.map(function (x) {
+        var s = x.pago ? ' ok">paga' : x.atrasada ? ' err">atrasada' : x.dia === hoje() ? ' avi">vence hoje' : '">a pagar';
+        return '<div class="ct"><b>' + e(x.t) + '</b> <span class="sel' + s + '</span><br><span class="mudo">' + br(x.dia) + (x.papel === 'cartao' ? ', fatura' : '') + ', ' + (x.valor > 0 ? Pagar.rs(x.valor) : 'sem valor') + (x.outro ? '. ' + e(x.outro) + ' paga, não entra na sua conta' : '') + '</span><div class="linha">' + bt('ctaPaga', x.pago ? 'Desfazer' : 'Paguei', x.id, x.pago ? 'm' : 'm p') + bt('ctaEdita', x.valor > 0 ? 'Editar' : 'Pôr o valor', x.id, 'm') + '</div></div>'; }).join('') : vazio('Nenhuma conta neste mês.'))
+      + '<div class="linha topo">' + bt('novaConta', 'Nova conta', '', 'p') + bt('novoCartao', 'Novo cartão') + bt('lancar', 'Lançar') + '</div>'
+      + (rep.length ? '<h3 class="topo">Repetem todo mês</h3>' + rep.map(function (c) { return kv(e(c.t) + ' <span class="mudo">dia ' + (+c.diaMes || '') + (c.papel === 'fixa' ? ', ' + Pagar.rs(c.valor) : '') + '</span>', bt('ctaPara', 'Parar', c.id, 'm')); }).join('') : '')
+      + '<p class="mudo topo">Conta marcada como paga entra em Saiu. Se o pagamento vier depois no extrato, não conta duas vezes.</p>', 'a-fin');
+  }
+  function mens() { return Pagar.mensalidade(T(), mesFin()); }
+  function cxMens() {
+    var m = mens(), r = m.reg, h, f = m.falta.slice(), ed = bt('editaMens', +r.valor > 0 ? 'Editar dados' : 'Preencher', '', +r.valor > 0 ? 'm' : 'p');
+    if (!(+r.valor > 0) || !(+r.diaMes > 0)) return cx('Mensalidade da faculdade', vazio('Falta preencher ' + f.join(' e ') + '.') + ed, 'a-fin');
+    if (!m.item) return cx('Mensalidade da faculdade', vazio((r.desde && r.desde > mesFin() ? 'Ainda não valia em ' : 'Foi apagada das contas de ') + nomeMes(mesFin()) + '.') + ed, 'a-fin');
+    if (!Pagar.fone(r.zap)) f.push('o WhatsApp com DDD');
+    if (!Pagar.chave(r.tipoChave || 'celular', r.chave)) f.push(r.chave ? 'uma chave Pix que combine com o tipo escolhido' : 'a chave Pix'); else if (!String(r.nomePix || '').trim()) f.push('o nome de quem recebe');
+    h = kv(nomeMes(mesFin()) + ', vence ' + br(m.item.dia), '<b>' + Pagar.rs(m.item.valor) + '</b>' + (m.item.pago ? ' <span class="sel ok">paga</span>' : '')) + (f.length ? '<p class="sel avi largo">Falta ' + e(f.join(', ')) + '.</p>' : '')
+      + '<div class="previa">' + e(m.msg) + '</div><div class="linha">' + (m.link ? '<a class="bt p" href="' + e(m.link) + '" target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>' : '') + bt('menCopia', 'Copiar mensagem', 'msg', 'm') + (m.pix ? bt('menCopia', 'Copiar o Pix', 'pix', 'm') : '') + '</div>'
+      + (m.pix ? '<div class="pixq">' + Pagar.svg(m.pix, 220) + '</div><div class="linha">' + bt('menQr', 'Compartilhar o QR Code', '', 'm') + '</div><p class="mudo topo">O link do WhatsApp leva só o texto; o QR Code vai como imagem. Confira o nome e o valor no aplicativo do banco antes de pagar.</p>' : '')
+      + '<div class="linha topo">' + ed + bt('ir', 'Mudar a mensagem', 'cfg', 'm') + '</div>';
+    return cx('Mensalidade da faculdade', h, 'a-fin');
+  }
+  // a mensagem como vai chegar, já com o que está sendo digitado
+  function rascMens() { var r = mens().reg, t = Object.assign({}, T()); t.mensalidade = Object.assign({}, r, { modelo: v('ms.modelo', r.modelo || Pagar.MODELO), quem: v('ms.quem', r.quem), zap: v('ms.zap', r.zap) }); return Pagar.mensalidade(t, hoje().slice(0, 7)); }
+  function previaMens() { var m = rascMens(); return m.item ? '<div class="previa">' + e(m.msg) + '</div>' + (m.falta.length ? '<p class="sel avi largo">Falta ' + e(m.falta.join(', ')) + '.</p>' : '') + (m.qr ? '<p class="mudo">O QR Code vai como imagem: use Compartilhar o QR Code, no Financeiro.</p>' : '') : vazio('Preencha o valor e o dia da mensalidade no Financeiro para ver como fica.'); }
+  function cxMensagem() {
+    var r = mens().reg;
+    return cx('Mensagem do pagamento', '<div class="c2">' + campo('WhatsApp de quem paga, com DDD', 'ms.zap', r.zap, { tipo: 'tel' }) + campo('Nome de quem paga', 'ms.quem', r.quem) + '</div>' + campo('Mensagem', 'ms.modelo', r.modelo || Pagar.MODELO, { linhas: 6 }) + '<p class="mudo">Adicionar onde está o cursor:</p><div class="linha">' + Pagar.PECAS.map(function (p) { return bt('poePeca', p[1], p[0], 'm'); }).join('') + '</div><h3 class="topo">Como vai chegar</h3><div id="ms_prev">' + previaMens() + '</div><div class="linha topo">' + bt('guardaMsg', 'Guardar mensagem', '', 'p') + '</div>', 'a-fin');
+  }
+  function mudaMens(c) { return function (t) { var r = Pagar.mensalidade(t, mesFin()).reg; return Object.assign({}, r, { apagado: undefined, papel: 'mensalidade', t: r.t || 'Mensalidade da faculdade', desde: r.desde || hoje().slice(0, 7) }, c); }; }
+  function qrPng(texto) {
+    var m = Pagar.qr(texto), c = document.createElement('canvas'), t, x, i, j, b, u, P = 10; if (!m || !c.getContext) return null;
+    t = (m.length + 8) * P; c.width = c.height = t; x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, t, t); x.fillStyle = '#000000';
+    for (i = 0; i < m.length; i++) for (j = 0; j < m.length; j++) if (m[i][j]) x.fillRect((j + 4) * P, (i + 4) * P, P, P);
+    b = atob(c.toDataURL('image/png').split(',')[1]); u = new Uint8Array(b.length); for (i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u;
+  }
+  function lancs(m) { return L('gasto', function (x) { return String(x.dia).slice(0, 7) === m; }).sort(function (a, b) { return String(b.dia).localeCompare(a.dia); }); }
   V.fin = function () {
-    var ms = metas().sort(function (a, b) { return (a.prioridade || 99) - (b.prioridade || 99) || a.criado - b.criado; }), m = hoje().slice(0, 7), cat = {}, g = L('gasto', function (x) { return String(x.dia).slice(0, 7) === m && x.valor < 0; }); g.forEach(function (x) { var c = x.cat || 'Outros'; cat[c] = (cat[c] || 0) - x.valor; });
+    var ms = metas().sort(function (a, b) { return (a.prioridade || 99) - (b.prioridade || 99) || a.criado - b.criado; }), lc = lancs(mesFin()), cat = {}; lc.filter(function (x) { return x.valor < 0 && x.cat !== 'Entre contas'; }).forEach(function (x) { var c = x.cat || 'Outros'; cat[c] = (cat[c] || 0) - x.valor; });
     var cs = Object.keys(cat).sort(function (a, b) { return cat[b] - cat[a]; });
-    return cab('Financeiro') + '<div class="gm">' + cx('Metas', (ms.length ? ms.map(function (x) { var p = x.valor > 0 ? Math.min(100, (x.guardado || 0) / x.valor * 100) : 0; return '<div class="meta"><div class="kv"><span><b>' + e(x.t) + '</b></span><span>' + rs(x.guardado) + ' de ' + rs(x.valor) + '</span></div><div class="prog"><i style="width:' + p + '%"></i></div><div class="linha topo">' + bt('guardei', 'Guardei mais', x.id, 'm') + bt('editaMeta', 'Editar', x.id, 'm') + bt('pedeApagar', 'Apagar', x.id, 'm') + '</div></div>'; }).join('') : vazio('Nenhuma meta.')) + '<div class="topo">' + bt('editaMeta', 'Nova meta', '', 'p') + '</div>', 'a-fin')
+    return cab('Financeiro') + '<div class="gm">' + cxContas() + cxMens() + cx('Metas', (ms.length ? ms.map(function (x) { var p = x.valor > 0 ? Math.min(100, (x.guardado || 0) / x.valor * 100) : 0; return '<div class="meta"><div class="kv"><span><b>' + e(x.t) + '</b></span><span>' + rs(x.guardado) + ' de ' + rs(x.valor) + '</span></div><div class="prog"><i style="width:' + p + '%"></i></div><div class="linha topo">' + bt('guardei', 'Guardei mais', x.id, 'm') + bt('editaMeta', 'Editar', x.id, 'm') + bt('pedeApagar', 'Apagar', x.id, 'm') + '</div></div>'; }).join('') : vazio('Nenhuma meta.')) + '<div class="topo">' + bt('editaMeta', 'Nova meta', '', 'p') + '</div>', 'a-fin')
       + cx('Posso comprar?', '<div class="c2">' + FC.map(function (c) { return campo(c[1], 'fin.' + c[0], c[0] === 'vezes' ? 1 : '', { tipo: 'number' }); }).join('') + '</div><div id="f_r">' + finR() + '</div><p class="mudo topo">Estes valores ficam só neste aparelho. O app faz a conta e não indica onde investir.</p>', 'a-fin')
-      + cx('Gastos do mês', cs.length ? cs.map(function (c) { return kv(e(c), rs(cat[c])); }).join('') : vazio('O extrato é importado no computador e aparece aqui.'), 'a-fin') + '</div>';
+      + cx('Gastos de ' + nomeMes(mesFin()), (cs.length ? cs.map(function (c) { return kv(e(c), Pagar.rs(cat[c])); }).join('') : vazio('O extrato é importado no computador e aparece aqui. Sem extrato, use Lançar.'))
+      + (lc.length ? '<details class="topo"><summary>' + pl(lc.length, 'lançamento', 'lançamentos') + '</summary>' + lc.slice(0, 80).map(function (x) { return kv(e(x.t) + '<br><span class="mudo">' + br(x.dia) + ', ' + e(x.cat || 'Outros') + '</span>', Pagar.rs(x.valor) + (x.manual ? '<br>' + bt('pedeApagar', 'Apagar', x.id, 'm') : '')); }).join('') + (lc.length > 80 ? '<p class="mudo">Aqui vão os 80 mais novos. Todos estão no computador.</p>' : '') + '</details>' : ''), 'a-fin') + '</div>';
   };
 
   // ---------- viagens ----------
@@ -332,7 +383,7 @@ var App = (function () {
     var s = Nuvem.estado(), c = N.cfg(T()), m = Dados.meta();
     return cab('Ajustes') + '<div class="gm">' + cx('Google Drive', '<p id="cfg_drive">' + e(frase(s)) + '</p><div class="linha">' + (s.k === 'semid' ? '' : bt('conectar', s.k === 'desligado' ? 'Ligar o Google Drive' : 'Renovar o acesso', '', 'p') + (m.conta ? bt('sinc', 'Sincronizar agora') + bt('trocaConta', 'Trocar de conta', '', 'm') : '')) + '</div><p class="mudo topo">Os dados ficam neste aparelho e no seu Google Drive, na pasta Central Management. Nada vai para o GitHub.</p>')
       + cx('Gemini, resposta rápida', (m.gemini ? '<p>Ligado neste aparelho.</p><div class="linha">' + bt('testaGem', 'Testar') + bt('tiraGem', 'Tirar a chave', '', 'm') + '</div>' : '<p>Com a sua chave gratuita, o Gemini responde na hora e o Claude confere depois.</p><label class="campo"><span>Chave do Gemini</span><input type="password" id="gem_k" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="linha">' + bt('poeGem', 'Guardar chave', '', 'p') + '<a class="bt m" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">Pegar a chave</a></div>') + '<p class="mudo topo">A chave fica só neste aparelho. O texto do pedido vai para o Google e, na opção gratuita, pode ser usado para melhorar os produtos dele: não mande dados de cliente nem do trabalho.</p>')
-      + (s.k === 'semid' ? '' : cxGoogle()) + cx('Aparência', aparencia(m))
+      + (s.k === 'semid' ? '' : cxGoogle()) + cxMensagem() + cx('Aparência', aparencia(m))
       + cx('Horários dos perfis', '<div class="c2">' + [['profDe', 'Profissional começa'], ['profAte', 'Pessoal começa'], ['pessAte', 'Acadêmico começa'], ['acadAte', 'Acadêmico termina']].map(function (x) { return campo(x[1], 'cfg.' + x[0], c[x[0]], { tipo: 'time' }); }).join('') + '</div>' + campo('Limite de tarefas por dia no fim de semana', 'cfg.limiteFds', c.limiteFds, { op: [240, 360, 480, 600].concat([240, 360, 480, 600].indexOf(+c.limiteFds) < 0 ? [+c.limiteFds] : []).map(function (x) { return [x, hm(x)]; }) }) + bt('guardaCfg', 'Guardar horários', '', 'p'))
       + cx('Este aparelho', kv('Nome no Drive', e(m.ap)) + kv('Versão', typeof VERSAO === 'string' ? VERSAO : 'teste')) + '</div>';
   };
@@ -364,6 +415,13 @@ var App = (function () {
   function dias(m) { var x = v('mt.dias', (m.dias || []).join(',')); return x ? x.split(',').map(Number) : []; }
   M.saude = function () { return '<h2>Colar saúde</h2><p class="mudo">Rode o Atalho no iPhone, volte aqui, toque no campo e escolha Colar.</p>' + campo('Dados copiados pelo Atalho', 'sd.t', '', { linhas: 7 }) + pe('guardaSaude', 'Guardar saúde', ''); };
   M.meta = function (o) { var m = Dados.pega(o.id) || {}; return '<h2>' + (m.id ? 'Editar meta' : 'Nova meta') + '</h2>' + campo('O que é', 'me.t', m.t) + '<div class="c2">' + campo('Valor', 'me.valor', m.valor, { tipo: 'number' }) + campo('Já guardado', 'me.guardado', m.guardado || 0, { tipo: 'number' }) + campo('Prioridade (1 vem primeiro)', 'me.prioridade', m.prioridade || metas().length + 1, { tipo: 'number' }) + '</div>' + pe('guardaMeta', 'Guardar meta', m.id); };
+  M.contaMes = function (o) { var x = itemMes(o.id); if (!x) return '<h2>Conta</h2>' + vazio('Esta conta não está mais neste mês.') + '<div class="linha topo">' + bt('fecha', 'Fechar') + '</div>'; return '<h2>' + e(x.t) + '</h2><p class="mudo">Vence ' + br(x.dia) + (x.origem ? '. O valor muda só neste mês.' : '') + '</p>' + campo(x.papel === 'cartao' ? 'Valor da fatura' : 'Valor', 'cm.valor', x.valor || '', { tipo: 'number' }) + pe('guardaValor', o.paga ? 'Guardar e marcar como paga' : 'Guardar valor', x.id) + '<div class="linha topo">' + bt('tiraConta', 'Apagar', x.id, 'm') + '</div>'; };
+  M.tiraConta = function (o) { var x = itemMes(o.id) || {}; return '<h2>Apagar?</h2><p>' + e(x.t) + ', ' + br(x.dia) + '</p><p class="mudo">' + (x.origem ? 'Some só deste mês. Os outros continuam.' : 'Some deste aparelho e dos outros.') + '</p>' + pe('apagaConta', 'Apagar', o.id); };
+  M.paraConta = function (o) { var x = Dados.pega(o.id) || {}; return '<h2>Parar de repetir?</h2><p>' + e(x.t) + '</p><p class="mudo">Sai de todos os meses, inclusive dos que já passaram.</p>' + pe('paraDeVez', 'Parar', o.id); };
+  M.contaNova = function () { return '<h2>Nova conta</h2>' + campo('O que é', 'ct.t', '') + '<div class="c2">' + campo('Valor', 'ct.valor', '', { tipo: 'number' }) + campo('Vence em', 'ct.dia', hoje(), { tipo: 'date' }) + campo('Repete', 'ct.rep', '', { op: [['', 'Só desta vez'], ['1', 'Todo mês']] }) + '</div>' + pe('guardaConta', 'Guardar conta'); };
+  M.cartao = function () { return '<h2>Novo cartão</h2><p class="mudo">A fatura aparece todo mês. O valor você põe em cada mês.</p><div class="c2">' + campo('Nome do cartão', 'ca.t', '') + campo('Dia do vencimento', 'ca.dia', '', { tipo: 'number' }) + '</div>' + pe('guardaCartao', 'Guardar cartão'); };
+  M.lanca = function () { return '<h2>Lançar sem extrato</h2>' + campo('O que foi', 'la.t', '') + '<div class="c2">' + campo('Valor', 'la.valor', '', { tipo: 'number' }) + campo('Tipo', 'la.s', 'saiu', { op: [['saiu', 'Saiu'], ['entrou', 'Entrou']] }) + campo('Dia', 'la.dia', hoje(), { tipo: 'date' }) + campo('Categoria', 'la.cat', 'Outros', { op: CATS.map(function (c) { return [c, c]; }) }) + '</div>' + pe('guardaLanca', 'Lançar'); };
+  M.mens = function () { var r = mens().reg; return '<h2>Mensalidade da faculdade</h2><div class="c2">' + campo('Valor', 'mn.valor', r.valor || '', { tipo: 'number' }) + campo('Dia do vencimento', 'mn.diaMes', r.diaMes || '', { tipo: 'number' }) + campo('Quem paga (vazio se for você)', 'mn.quem', r.quem) + campo('WhatsApp de quem paga, com DDD', 'mn.zap', r.zap, { tipo: 'tel' }) + campo('Tipo da chave Pix', 'mn.tipoChave', r.tipoChave || 'celular', { op: CHAVES }) + campo('Chave Pix de quem recebe', 'mn.chave', r.chave) + campo('Nome de quem recebe', 'mn.nomePix', r.nomePix) + campo('Cidade de quem recebe (opcional)', 'mn.cidade', r.cidade) + '</div>' + pe('guardaMens', 'Guardar dados'); };
   M.guardei = function (o) { var m = Dados.pega(o.id) || {}; return '<h2>Guardei mais</h2><p>' + e(m.t) + '</p>' + campo('Quanto', 'gu.v', '', { tipo: 'number' }) + pe('somaMeta', 'Somar', m.id); };
   M.viagem = function (o) { var x = Dados.pega(o.id) || {}; return '<h2>' + (x.id ? 'Editar viagem' : 'Nova viagem') + '</h2>' + campo('Para onde', 'vi.t', x.t) + '<div class="c2">' + campo('De', 'vi.de', x.de, { tipo: 'date' }) + campo('Até', 'vi.ate', x.ate, { tipo: 'date' }) + '</div>' + campo('Anotações', 'vi.nota', x.nota, { linhas: 4 }) + pe('guardaVia', 'Guardar viagem', x.id); };
   M.apagar = function (o) { var x = Dados.pega(o.id) || {}; return '<h2>Apagar?</h2><p>' + e(x.t || x.nome || x.assunto || alvo(o.id) || 'Este item') + '</p><p class="mudo">Some deste aparelho e dos outros.</p>' + pe('apaga', 'Apagar', o.id); };
@@ -457,6 +515,29 @@ var App = (function () {
 
     editaMeta: function (id) { abre('meta', { id: id }, 'me.'); }, guardei: function (id) { abre('guardei', { id: id }, 'gu.'); },
     guardaMeta: function (id) { var m = Dados.pega(id) || {}, t = v('me.t', m.t).trim(), x = n('me.valor', m.valor); if (!t || !x) return toast('Escreva a meta e o valor.', true); return grava(function (tt) { return Object.assign({}, id ? tt[id] : { tipo: 'meta' }, { t: t, valor: x, guardado: n('me.guardado', m.guardado || 0), prioridade: Math.max(1, Math.round(n('me.prioridade', m.prioridade || metas().length + 1))) }); }, 'Meta guardada.', function () { fecha(); limpa('me.'); }); },
+    finMes: function (q) { var m = mesFin(), d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + +q, 1); E.finMes = +q ? N.iso(d).slice(0, 7) : ''; des(); },
+    novaConta: function () { abre('contaNova', {}, 'ct.'); }, novoCartao: function () { abre('cartao', {}, 'ca.'); }, lancar: function () { abre('lanca', {}, 'la.'); }, editaMens: function () { abre('mens', {}, 'mn.'); }, ctaEdita: function (id) { abre('contaMes', { id: id }, 'cm.'); }, tiraConta: function (id) { abre('tiraConta', { id: id }); }, ctaPara: function (id) { abre('paraConta', { id: id }); },
+    ctaPaga: function (id) { var x = itemMes(id); if (!x) return; if (!x.pago && !(x.valor > 0)) return abre('contaMes', { id: id, paga: 1 }, 'cm.'); return grava(function (t) { return Pagar.mudar(t, x, { pago: x.pago ? '' : hoje(), valor: x.valor }); }, x.pago ? 'Voltou para a pagar.' : 'Marcada como paga.'); },
+    guardaValor: function (id) { var x = itemMes(id), q = n('cm.valor', x && x.valor), paga = E.modal && E.modal.paga; if (!x) return; if (!q) return toast('Escreva o valor.', true); return grava(function (t) { return Pagar.mudar(t, x, paga ? { valor: q, pago: hoje() } : { valor: q }); }, paga ? 'Marcada como paga.' : 'Valor guardado.', function () { fecha(); limpa('cm.'); }); },
+    apagaConta: async function (id) { var x = itemMes(id); if (!x) return; try { if (!Dados.pega(id)) await Dados.gravar([Pagar.mudar(T(), x, {})]); await Dados.apagar(id); fecha(); Nuvem.mudou(); des(); toast('Apagada.'); } catch (er) { toast('Não consegui gravar neste aparelho.', true); } },
+    paraDeVez: function (id) { return Dados.apagar(id).then(function () { fecha(); Nuvem.mudou(); des(); toast('Não repete mais.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
+    guardaConta: function () { var t = v('ct.t').trim(), q = n('ct.valor'), d = v('ct.dia', hoje()); if (!t || !q || !N.isoValido(d)) return toast('Preencha o que é, o valor e o vencimento.', true); return grava(v('ct.rep') ? { tipo: 'conta', papel: 'fixa', t: t, valor: q, diaMes: +d.slice(8), desde: d.slice(0, 7) } : { tipo: 'conta', t: t, valor: q, dia: d }, 'Conta guardada.', function () { E.finMes = d.slice(0, 7); fecha(); limpa('ct.'); }); },
+    guardaCartao: function () { var t = v('ca.t').trim(), d = Math.round(n('ca.dia')); if (!t || !(d >= 1 && d <= 31)) return toast('Diga o nome do cartão e o dia do vencimento, de 1 a 31.', true); return grava({ tipo: 'conta', papel: 'cartao', t: t, diaMes: d, desde: mesFin() }, 'Cartão guardado.', function () { fecha(); limpa('ca.'); }); },
+    guardaLanca: function () { var t = v('la.t').trim(), q = n('la.valor'), d = v('la.dia', hoje()), ent = v('la.s', 'saiu') === 'entrou', c = v('la.cat', 'Outros'); if (!t || !q || !N.isoValido(d)) return toast('Preencha o que foi, o valor e o dia.', true); if (ent && c === 'Outros') c = 'Outras entradas'; return grava({ tipo: 'gasto', dia: d, t: t, valor: ent ? q : -q, cat: c, manual: 1 }, 'Lançado.', function () { E.finMes = d.slice(0, 7); fecha(); limpa('la.'); }); },
+    guardaMens: function () {
+      var r = mens().reg, o = { valor: n('mn.valor', r.valor), diaMes: Math.round(n('mn.diaMes', r.diaMes)), tipoChave: v('mn.tipoChave', r.tipoChave || 'celular') }; ['quem', 'zap', 'chave', 'nomePix', 'cidade'].forEach(function (k) { o[k] = v('mn.' + k, r[k]).trim(); });
+      if (!o.valor || !(o.diaMes >= 1 && o.diaMes <= 31)) return toast('Preencha o valor e o dia do vencimento, de 1 a 31.', true); if (o.zap && !Pagar.fone(o.zap)) return toast('Confira o WhatsApp: precisa do DDD.', true); if (o.chave && !Pagar.chave(o.tipoChave, o.chave)) return toast('A chave Pix não combina com o tipo escolhido.', true);
+      return grava(mudaMens(o), 'Dados guardados.', function () { fecha(); limpa('mn.'); limpa('ms.zap'); limpa('ms.quem'); });
+    },
+    // uma peça por botão, no lugar do cursor; a pessoa pode apagar e trocar a ordem no próprio texto
+    poePeca: function (p) { var x = $('ms_modelo'), a = x.selectionStart, b = x.selectionEnd, s = '{' + p + '}'; if (typeof a !== 'number') a = b = x.value.length; x.value = x.value.slice(0, a) + s + x.value.slice(b); R['ms.modelo'] = x.value; try { x.focus(); x.selectionStart = x.selectionEnd = a + s.length; } catch (er) { } $('ms_prev').innerHTML = previaMens(); },
+    guardaMsg: function () { var r = mens().reg, m = v('ms.modelo', r.modelo || Pagar.MODELO), z = v('ms.zap', r.zap).trim(); if (z && !Pagar.fone(z)) return toast('Confira o WhatsApp: precisa do DDD.', true); return grava(mudaMens({ modelo: !m.trim() || m === Pagar.MODELO ? '' : m, zap: z, quem: v('ms.quem', r.quem).trim() }), 'Mensagem guardada.', function () { limpa('ms.'); }); },
+    menCopia: function (q) { var m = mens(); copia(q === 'pix' ? m.pix : m.msg, 'Copiado.'); },
+    menQr: async function () {
+      var m = mens(), u = m.pix && qrPng(m.pix), f, a, l; if (!u) return toast('Não consegui montar a imagem.', true);
+      try { f = new File([u], 'pix-' + mesFin() + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+      l = URL.createObjectURL(new Blob([u], { type: 'image/png' })); a = document.createElement('a'); a.href = l; a.download = 'pix-' + mesFin() + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(l); }, 60000); toast('Imagem do QR Code guardada.');
+    },
     somaMeta: function (id) { var x = n('gu.v'); if (!x) return toast('Escreva o valor.', true); return grava(Dados.com(id, function (m) { return { guardado: Math.round(((+m.guardado || 0) + x) * 100) / 100 }; }), 'Somado.', function () { fecha(); limpa('gu.'); }); },
 
     viagem: function (id) { E.viagem = id; des(); $('tela').scrollTop = 0; }, editaVia: function (id) { abre('viagem', { id: id }, 'vi.'); },
@@ -524,7 +605,7 @@ var App = (function () {
   function lembrar() { clearTimeout(tGuarda); tGuarda = setTimeout(function () { Banco.por('rasc', R).catch(function () { }); }, 400); }
   function digitou(ev) {
     var k = ev.target.getAttribute && ev.target.getAttribute('data-r'); if (!k) return; R[k] = ev.target.value; lembrar();
-    if (k.indexOf('nt.') === 0 && E.modal) previa(k); if (k.indexOf('fin.') === 0 && $('f_r')) $('f_r').innerHTML = finR();
+    if (k.indexOf('nt.') === 0 && E.modal) previa(k); if (k.indexOf('fin.') === 0 && $('f_r')) $('f_r').innerHTML = finR(); if (k.indexOf('ms.') === 0 && $('ms_prev')) $('ms_prev').innerHTML = previaMens();
     if (/^au\.(materia|dia)$/.test(k) && $('au_tem')) { var a = aulaDe(); $('au_tem').innerHTML = temTr(a && a.transcricao); }
   }
   // acesso vencido: aproveita o primeiro toque de navegação para religar (o iPhone só abre a janela do Google num toque).
@@ -536,7 +617,7 @@ var App = (function () {
   }
   function contaGoo() { var d = Agenda.dados(), er = (Agenda.quer('a') && d.erroA) || (Agenda.quer('g') && d.erroG); des(); toast(er || 'Google atualizado: ' + [Agenda.quer('a') ? pl(d.ev.length, 'compromisso', 'compromissos') : '', Agenda.quer('g') ? pl(d.em.length, 'e-mail', 'e-mails') : ''].filter(Boolean).join(' e ') + '.', !!er); }
   async function toque(ev) {
-    var b = ev.target.closest && ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'fundo' && E.modal && !Object.keys(R).some(function (k) { return /^(nt|ev|au|pr|tr|mt|sd|me|gu|vi)\./.test(k); })) A.fecha(); return; }
+    var b = ev.target.closest && ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'fundo' && E.modal && !Object.keys(R).some(function (k) { return /^(nt|ev|au|pr|tr|mt|sd|me|gu|vi|ct|ca|la|cm|mn)\./.test(k); })) A.fecha(); return; }
     if (b.ocupado) return; b.ocupado = true; religa(b.getAttribute('data-a'));   // dois toques seguidos não gravam duas vezes
     try { await A[b.getAttribute('data-a')](b.getAttribute('data-v') || '', b); lembrar(); } catch (x) { if (window.console) console.error(x); toast('Algo falhou. O que já estava guardado continua guardado.', true); } finally { b.ocupado = false; }
   }

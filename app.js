@@ -55,6 +55,7 @@ var App = (function () {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast(ok); }, b); else b();
   }
   function pedido(acao, alvo, texto) { return { tipo: 'pedido', acao: acao, alvo: alvo || '', texto: texto || '', estado: 'novo' }; }
+  function recado() { return Dados.meta().gemini && navigator.onLine !== false ? 'Pedido guardado. Perguntando ao Gemini.' : 'Pedido guardado. O Claude responde quando o computador ligar.'; }
   function esperando(acao, alvo) { return L('pedido', function (p) { return p.acao === acao && p.alvo === alvo && p.estado === 'novo'; }).length > 0; }
   function btPede(acao, alvo, t) { return esperando(acao, alvo) ? '<span class="sel avi">' + t + ': esperando o computador</span>' : bt('pede', t, acao + '|' + alvo, 'm'); }
 
@@ -86,6 +87,7 @@ var App = (function () {
     var h = hoje(), c = N.cfg(T()), auto = N.perfil(c, h, min()), p = perfil(), w = N.fds(h), at = N.atrasadas(T(), h), ev = eventos(h), falta = N.doDia(T(), h).filter(function (t) { return !t.feito && !t.espera; }).length, fin = N.doDia(T(), h, 'fin').length;
     var o = cab(SEMN[N.data(h).getDay()] + ', ' + br(h), pl(falta, 'pendência', 'pendências') + ' para hoje') + faixa(c, auto);
     if (!w) o += seg('perfil', [['', 'Automático']].concat(['prof', 'pess', 'acad'].map(function (x) { return [x, N.AREAS[x]]; })), E.man);
+    var dg = discordou(); if (dg.length) o += cx('O Gemini respondeu diferente do Claude', '<p>' + (dg.length === 1 ? 'Em um pedido, vale' : 'Em ' + dg.length + ' pedidos, vale') + ' a resposta do Claude. Veja o ponto da diferença.</p>' + bt('ir', 'Ver', 'chat', 'p'), 'aviso');
     if (at.length) o += cx('Ficaram para trás <span class="mudo">' + at.length + '</span>', at.sort(porDia).map(linha).join('') + bt('trazer', 'Trazer todas para hoje', '', 'm'), 'aviso');
     if (ev.length) o += cx('Neste dia', ev.map(linhaEv).join(''));
     if (w) {
@@ -113,7 +115,7 @@ var App = (function () {
 
   // ---------- faculdade ----------
   var F = {};
-  V.acad = function () { return cab('Faculdade') + '<div class="abas" role="tablist">' + [['aulas', 'Aulas'], ['provas', 'Provas'], ['quest', 'Questões'], ['trab', 'Trabalhos'], ['grade', 'Grade']].map(function (a) { return '<button type="button" role="tab" aria-selected="' + (E.aba === a[0]) + '" class="' + (E.aba === a[0] ? 'on' : '') + '" data-a="aba" data-v="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>' + F[E.aba](); };
+  V.acad = function () { return cab('Faculdade') + '<div class="pilulas" role="tablist">' + [['aulas', 'Aulas'], ['provas', 'Provas'], ['quest', 'Questões'], ['trab', 'Trabalhos'], ['grade', 'Grade']].map(function (a) { return '<button type="button" role="tab" aria-selected="' + (E.aba === a[0]) + '" class="bt' + (E.aba === a[0] ? ' p' : '') + '" data-a="aba" data-v="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>' + F[E.aba](); };
   function linhaArq(id) { var a = Dados.pega(id); return a ? '<div class="kv"><span>' + e(a.nome) + '<br><span class="sel ' + (a.drive ? 'ok">no Drive' : 'avi">neste aparelho') + '</span></span><span class="linha">' + bt('verArq', 'Ver', id, 'm') + bt('pedeTirar', 'Tirar', id, 'm') + '</span></div>' : ''; }
   function sobe(alvo, k, t, img) { return '<label class="solta"><input type="file" multiple' + (img ? ' accept="image/*"' : '') + ' data-m="sobe" data-v="' + e(alvo) + '|' + k + '">' + t + '</label>'; }
   F.aulas = function () {
@@ -226,9 +228,38 @@ var App = (function () {
   // ---------- claude ----------
   var ACOES = { livre: 'Pedido', questoes: 'Questões', material: 'Material de apoio', trabalho: 'Trabalho', reforco: 'Reforço' };
   function alvo(id) { var x = Dados.pega(id); return x ? x.tipo === 'prova' ? 'prova de ' + mat(x.materia) : x.tipo === 'simulado' ? 'simulado de ' + br(x.dia) : x.nome || x.t || '' : ''; }
+  // resposta rápida: registro próprio (gem-<pedido>), escrito só por aqui; o do pedido é do computador
+  var indo = {}, tentei = {};
+  function rapida(id) { return Dados.pega('gem-' + id); }
+  function comGemini(p) { return /^(livre|material|reforco)$/.test(p.acao); }
+  function discordou() { return L('pedido', function (p) { var g = rapida(p.id); return p.objecao && g && !g.visto; }); }
+  function pergunta(p) {
+    var x = Dados.pega(p.alvo) || {}, l = [];
+    if (p.acao === 'livre') return 'Hoje é ' + brs(hoje()) + '. ' + p.texto;
+    if (p.acao === 'material') { l = L('aula', function (a) { return a.materia === x.materia && a.resumo; }).sort(porDia).slice(-8).map(function (a) { return a.t + ': ' + a.resumo; }); return 'Monte um guia de estudo curto para a prova de ' + mat(x.materia) + '. O que cai: ' + (x.assunto || 'não informado') + '.' + (l.length ? '\nMaterial:\n' + l.join('\n') : ''); }
+    return 'Explique de novo, de forma simples, o que errei neste simulado.\nMaterial:\n' + placar(x).err.map(function (y) { return (y.q.assunto ? y.q.assunto + '. ' : '') + y.q.p + ' Resposta certa: ' + (y.q.a ? y.q.a[y.q.c] : y.q.g || y.q.e || ''); }).join('\n');
+  }
+  async function perguntaGemini(id) {
+    var k = Dados.meta().gemini, p = Dados.pega(id); if (!k || !p || indo[id] || rapida(id)) return;
+    indo[id] = 1; tentei[id] = ''; desSuave();
+    try {
+      var t = await Gemini.perguntar(k, pergunta(p)); if (!Dados.pega(id)) return;
+      await Dados.gravar([{ id: 'gem-' + id, tipo: 'pedido', acao: 'gemini', alvo: id, texto: '', estado: 'feito', resposta: t }]); Nuvem.mudou(); toast('O Gemini respondeu.');
+    } catch (x) { tentei[id] = x.tipo ? x.message : 'Não consegui guardar a resposta do Gemini.'; toast(tentei[id], true); }
+    finally { delete indo[id]; desSuave(); }
+  }
+  // o que ficou sem resposta rápida (sem internet, por exemplo): uma tentativa por vez que o app abre
+  function filaGemini() { if (!Dados.meta().gemini || navigator.onLine === false || Dados.velho()) return; var p = L('pedido', function (x) { return x.estado === 'novo' && x.ap === Dados.meta().ap && comGemini(x) && !rapida(x.id) && !(x.id in tentei) && Date.now() - x.criado < 6048e5; })[0]; if (p) perguntaGemini(p.id).then(filaGemini); }
+  function caixaGemini(p) {
+    var g = rapida(p.id), o = '';
+    if (p.objecao && g) o += '<div class="respo dis"><h3>O Gemini respondeu diferente</h3>' + nl(p.objecao) + (g.visto ? '' : bt('viObj', 'Entendi', p.id, 'm')) + '</div>';
+    if (g) return o + (p.resposta ? '<details><summary>Resposta do Gemini</summary>' + nl(g.resposta) + '</details>' : '<div class="respo"><h3>Resposta rápida do Gemini</h3>' + nl(g.resposta) + '<p class="mudo">A do Claude chega quando o computador ligar, e é a que vale.</p></div>');
+    if (p.resposta || !comGemini(p) || !Dados.meta().gemini) return o;
+    return o + (indo[p.id] ? '<p class="mudo">Perguntando ao Gemini...</p>' : (tentei[p.id] ? '<p class="mudo">' + e(tentei[p.id]) + '</p>' : '') + '<div class="baixo">' + bt('gemini', 'Perguntar ao Gemini', p.id, 'm') + '</div>');
+  }
   V.chat = function () {
-    var l = L('pedido').sort(function (a, b) { return b.criado - a.criado; });
-    return cab('Pedir ao Claude', 'O pedido espera o computador ligar.') + cx('', campo('O que você precisa', 'ped.t', '', { linhas: 4 }) + bt('mandaPed', 'Guardar pedido', '', 'p'), 'estreita') + cx('Pedidos', l.length ? l.slice(0, 50).map(function (p) { return '<div class="qr"><div class="kv"><b>' + e(ACOES[p.acao] || 'Pedido') + (alvo(p.alvo) ? ': ' + e(alvo(p.alvo)) : '') + '</b><span class="sel ' + (p.estado === 'feito' ? 'ok">respondido' : p.estado === 'erro' ? 'err">não deu certo' : 'avi">esperando') + '</span></div>' + (p.texto ? nl(p.texto) : '') + (p.resposta ? '<div class="respo">' + nl(p.resposta) + '</div>' : '') + '<div class="linha">' + (p.resposta ? bt('copiaResp', 'Copiar resposta', p.id, 'm') : '') + bt('pedeApagar', 'Apagar', p.id, 'm') + '</div></div>'; }).join('') : vazio('Nenhum pedido.'), 'estreita');
+    var l = L('pedido', function (p) { return p.acao !== 'gemini'; }).sort(function (a, b) { return b.criado - a.criado; });
+    return cab('Pedir ao Claude', Dados.meta().gemini ? 'O Gemini responde na hora. O Claude responde e confere quando o computador ligar.' : 'O pedido espera o computador ligar.') + cx('', campo('O que você precisa', 'ped.t', '', { linhas: 4 }) + bt('mandaPed', 'Guardar pedido', '', 'p'), 'estreita') + cx('Pedidos', l.length ? l.slice(0, 50).map(function (p) { return '<div class="qr"><div class="kv"><b>' + e(ACOES[p.acao] || 'Pedido') + (alvo(p.alvo) ? ': ' + e(alvo(p.alvo)) : '') + '</b><span class="sel ' + (p.estado === 'feito' ? 'ok">respondido' : p.estado === 'erro' ? 'err">não deu certo' : 'avi">esperando') + '</span></div>' + (p.texto ? nl(p.texto) : '') + (p.resposta ? '<div class="respo">' + (rapida(p.id) ? '<h3>Resposta do Claude</h3>' : '') + nl(p.resposta) + '</div>' : '') + caixaGemini(p) + '<div class="linha">' + (p.resposta || rapida(p.id) ? bt('copiaResp', 'Copiar resposta', p.id, 'm') : '') + bt('pedeApagar', 'Apagar', p.id, 'm') + '</div></div>'; }).join('') : vazio('Nenhum pedido.'), 'estreita');
   };
 
   // ---------- atalhos do iPhone ----------
@@ -258,11 +289,12 @@ var App = (function () {
   V.cfg = function () {
     var s = Nuvem.estado(), c = N.cfg(T()), m = Dados.meta();
     return cab('Ajustes') + '<div class="gm">' + cx('Google Drive', '<p id="cfg_drive">' + e(frase(s)) + '</p><div class="linha">' + (s.k === 'semid' ? '' : bt('conectar', s.k === 'desligado' ? 'Ligar o Google Drive' : 'Renovar o acesso', '', 'p') + (m.conta ? bt('sinc', 'Sincronizar agora') + bt('trocaConta', 'Trocar de conta', '', 'm') : '')) + '</div><p class="mudo topo">Os dados ficam neste aparelho e no seu Google Drive, na pasta Central Management. Nada vai para o GitHub.</p>')
+      + cx('Gemini, resposta rápida', (m.gemini ? '<p>Ligado neste aparelho.</p><div class="linha">' + bt('testaGem', 'Testar') + bt('tiraGem', 'Tirar a chave', '', 'm') + '</div>' : '<p>Com a sua chave gratuita, o Gemini responde na hora e o Claude confere depois.</p><label class="campo"><span>Chave do Gemini</span><input type="password" id="gem_k" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="linha">' + bt('poeGem', 'Guardar chave', '', 'p') + '<a class="bt m" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">Pegar a chave</a></div>') + '<p class="mudo topo">A chave fica só neste aparelho. O texto do pedido vai para o Google e, na opção gratuita, pode ser usado para melhorar os produtos dele: não mande dados de cliente nem do trabalho.</p>')
       + cx('Aparência', aparencia(m))
       + cx('Horários dos perfis', '<div class="c2">' + [['profDe', 'Profissional começa'], ['profAte', 'Pessoal começa'], ['pessAte', 'Acadêmico começa'], ['acadAte', 'Acadêmico termina']].map(function (x) { return campo(x[1], 'cfg.' + x[0], c[x[0]], { tipo: 'time' }); }).join('') + '</div>' + campo('Limite de tarefas por dia no fim de semana', 'cfg.limiteFds', c.limiteFds, { op: [240, 360, 480, 600].concat([240, 360, 480, 600].indexOf(+c.limiteFds) < 0 ? [+c.limiteFds] : []).map(function (x) { return [x, hm(x)]; }) }) + bt('guardaCfg', 'Guardar horários', '', 'p'))
       + cx('Este aparelho', kv('Nome no Drive', e(m.ap)) + kv('Versão', typeof VERSAO === 'string' ? VERSAO : 'teste')) + '</div>';
   };
-  V.menu = function () { return cab('Menu') + '<div class="menu">' + TELAS.filter(function (t) { return ['hoje', 'cal', 'acad'].indexOf(t[0]) < 0; }).map(function (t) { return '<button type="button" data-a="ir" data-v="' + t[0] + '">' + ic(t[0]) + t[1] + '</button>'; }).join('') + '</div>'; };
+  V.menu = function () { return cab('Menu') + '<div class="menu">' + TELAS.filter(function (t) { return ['hoje', 'cal', 'acad'].indexOf(t[0]) < 0; }).map(function (t) { return '<button type="button" data-a="ir" data-v="' + t[0] + '">' + ic(t[0]) + t[1] + (t[0] === 'chat' && discordou().length ? '<span class="sel avi">novo</span>' : '') + '</button>'; }).join('') + '</div>'; };
 
   // ---------- janelas ----------
   var M = {};
@@ -339,7 +371,7 @@ var App = (function () {
 
     editaProva: function (id) { if (!materias().length) return toast('Cadastre as matérias na aba Grade primeiro.', true); abre('prova', { id: id }, 'pr.'); },
     guardaProva: function (id) { var p = Dados.pega(id) || {}, m = $('pr_materia').value, d = $('pr_dia').value; if (!m || !N.isoValido(d)) return toast('Escolha a matéria e o dia.', true); return grava(function (tt) { return Object.assign({}, id ? tt[id] : { tipo: 'prova' }, { materia: m, dia: d, assunto: v('pr.assunto', p.assunto).trim(), consulta: v('pr.consulta', p.consulta).trim() }); }, 'Prova guardada.', function () { fecha(); limpa('pr.'); }); },
-    pede: function (x) { var p = x.split('|'); if (esperando(p[0], p[1])) return; return grava(pedido(p[0], p[1]), 'Pedido guardado. O Claude responde quando o computador ligar.'); },
+    pede: function (x) { var p = x.split('|'); if (esperando(p[0], p[1])) return; return grava(pedido(p[0], p[1]), recado()).then(function (r) { if (r) filaGemini(); }); },
 
     simular: function (x) { var l = x === 'semana' ? daSemana() : baralha(L('questao', function (q) { return q.materia === x; })).slice(0, 30); if (!l.length) return toast('Ainda não há questões.', true); return grava({ tipo: 'simulado', dia: hoje(), questoes: baralha(l).map(function (q) { return q.id; }), resp: {}, notas: {}, ini: Date.now() }, '', function (r) { E.sim = r[0].id; E.i = 0; E.aba = 'quest'; E.tela = 'acad'; }); },
     simulado: async function (id) { await guardaAberta(); E.sim = id; E.i = 0; E.aviso = 0; var s = Dados.pega(id); if (s && !s.fim) { var l = itens(s), k; for (k = 0; k < l.length; k++) if (resp(s, l[k].id) == null || resp(s, l[k].id) === '') { E.i = k; break; } } des(); $('tela').scrollTop = 0; },
@@ -374,12 +406,14 @@ var App = (function () {
     guardaVia: function (id) { var a = Dados.pega(id) || {}, t = v('vi.t', a.t).trim(), de = $('vi_de').value, ate = $('vi_ate').value || de; if (!t || !N.isoValido(de)) return toast('Escreva o lugar e a data de ida.', true); if (ate < de) return toast('A volta está antes da ida.', true); return grava(function (tt) { return Object.assign({}, id ? tt[id] : { tipo: 'viagem', fotos: [], levar: [] }, { t: t, de: de, ate: ate, nota: v('vi.nota', a.nota).trim() }); }, 'Viagem guardada.', function (r) { fecha(); limpa('vi.'); E.viagem = r[0].id; }); },
     levar: function () { var t = v('lev.t').trim(); if (!t) return toast('Escreva o item.', true); return grava(Dados.com(E.viagem, function (x) { return { levar: (x.levar || []).concat([[t, 0]]) }; }), '', function () { limpa('lev.'); }); }, levou: function (k) { return muda(E.viagem, function (x) { return { levar: x.levar.map(function (i, j) { return j === +k ? [i[0], i[1] ? 0 : 1] : i; }) }; }); }, tiraLevar: function (k) { return muda(E.viagem, function (x) { return { levar: x.levar.filter(function (i, j) { return j !== +k; }) }; }); },
 
-    mandaPed: function () { var t = v('ped.t').trim(); if (!t) return toast('Escreva o pedido.', true); return grava(pedido('livre', '', t), 'Pedido guardado. O Claude responde quando o computador ligar.', function () { limpa('ped.'); }); }, copiaMgt: function () { copia(MGT, 'Modelo copiado. Cole na ação Texto do atalho.'); }, copiaResp: function (id) { copia(Dados.pega(id).resposta, 'Resposta copiada.'); },
-    pedeApagar: function (id) { abre('apagar', { id: id }); }, apaga: function (id) { fecha(); return Dados.apagar(id).then(function () { Nuvem.mudou(); des(); toast('Apagado.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
+    mandaPed: function () { var t = v('ped.t').trim(); if (!t) return toast('Escreva o pedido.', true); return grava(pedido('livre', '', t), recado(), function () { limpa('ped.'); }).then(function (r) { if (r) filaGemini(); }); }, gemini: function (id) { perguntaGemini(id); }, viObj: function (id) { return muda('gem-' + id, { visto: 1 }); }, copiaMgt: function () { copia(MGT, 'Modelo copiado. Cole na ação Texto do atalho.'); }, copiaResp: function (id) { copia(Dados.pega(id).resposta || rapida(id).resposta, 'Resposta copiada.'); },
+    pedeApagar: function (id) { abre('apagar', { id: id }); }, apaga: function (id) { fecha(); return Dados.apagar(id).then(function () { if (rapida(id)) return Dados.apagar('gem-' + id); }).then(function () { Nuvem.mudou(); des(); toast('Apagado.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
 
     conectar: function () { Nuvem.conectar(function (er) { des(); toast(er || (/^(salvo|ligado)$/.test(Nuvem.estado().k) ? 'Google Drive ligado.' : frase(Nuvem.estado())), !!er); }); }, sinc: function () { if (Nuvem.estado().k === 'renovar') return A.conectar(); return Nuvem.sincronizar().then(function () { toast(frase(Nuvem.estado())); }); },
     trocaConta: function () { abre('conta', {}); }, desligaConta: function () { fecha(); return Nuvem.desligar().then(function () { des(); toast('Agora toque em Ligar o Google Drive e escolha a conta.'); }); },
     tema: function (x) { return poeTema({ p: x }); }, vidro: function (x) { return poeTema({ c: x.split(',') }); },
+    poeGem: async function () { var k = $('gem_k').value.trim(); if (!Gemini.parece(k)) return toast('Cole a chave inteira, sem espaços.', true); try { await Gemini.testar(k); } catch (x) { return toast(x.message, true); } await Dados.ajustar({ gemini: k }); tentei = {}; $('gem_k').blur(); des(); toast('Gemini ligado.'); filaGemini(); },
+    testaGem: async function () { try { await Gemini.testar(Dados.meta().gemini); toast('O Gemini está respondendo.'); } catch (x) { toast(x.message, true); } }, tiraGem: function () { return Dados.ajustar({ gemini: '' }).then(function () { des(); toast('Chave tirada deste aparelho.'); }); },
     escuro: function (x) { return Dados.ajustar({ escuro: x ? 1 : 0 }).then(des, function () { toast('Não consegui gravar neste aparelho.', true); }); },
     guardaCfg: function () { var o = {}, k = ['profDe', 'profAte', 'pessAte', 'acadAte'], m; k.forEach(function (x) { o[x] = $('cfg_' + x).value; }); m = k.map(function (x) { return N.minutos(o[x]); }); if (m.indexOf(null) >= 0 || !(m[0] < m[1] && m[1] <= m[2] && m[2] <= m[3])) return toast('Os horários precisam estar em ordem.', true); o.limiteFds = +$('cfg_limiteFds').value; return grava(function (t) { return Object.assign(N.cfg(t), { apagado: undefined }, o); }, 'Horários guardados.', function () { limpa('cfg.'); }); },
     instalarOk: function () { fecha(); return Dados.ajustar({ visto: 1 }).then(des, des); }
@@ -453,6 +487,7 @@ var App = (function () {
       des(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { });
       var antes = Dados.outros(), rev = Dados.meta().rev;
       await Nuvem.iniciar(function () { if (Dados.outros() !== antes || Dados.meta().rev !== rev) { antes = Dados.outros(); rev = Dados.meta().rev; desSuave(); } else barra(); });
+      filaGemini(); window.addEventListener('online', filaGemini);
       document.addEventListener('visibilitychange', function () { if (document.hidden) { guardaAberta(); Banco.por('rasc', R).catch(function () { }); } else { desSuave(); Nuvem.sincronizar(); } });
       var marca = hoje() + perfil(); setInterval(function () { var x = hoje() + perfil(); if (x !== marca) { if (E.dia === marca.slice(0, 10)) E.dia = hoje(); marca = x; desSuave(); } }, 30000);
       setInterval(function () { if (!document.hidden) Nuvem.sincronizar(); }, 300000);

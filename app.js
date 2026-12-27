@@ -297,11 +297,11 @@ var App = (function () {
   }
   function bola(c) { return '<i class="bola" style="background:linear-gradient(135deg,' + c.join(',') + ')"></i>'; }
   function aparencia(m) {
-    var t = Visual.arruma(T().tema), d = Visual.data(hoje()), l = [['liquid', 'Liquid Glass', t.c], ['data', d ? 'Data: ' + d[0] : 'Tema da data', d ? d.slice(1) : t.c]].concat(Object.keys(TEMAS.lista).map(function (k) { var x = TEMAS.lista[k][m.escuro ? 'escuro' : 'claro']; return [k, TEMAS.lista[k].nome, [x.ac, x.cx, x.bg]]; }));
+    var t = Visual.arruma(T().tema), d = Visual.doDia(hoje(), T().temadata), l = [['liquid', 'Liquid Glass', t.c]].concat(Object.keys(TEMAS.lista).map(function (k) { var x = TEMAS.lista[k][m.escuro ? 'escuro' : 'claro']; return [k, TEMAS.lista[k].nome, [x.ac, x.cx, x.bg]]; }));
     function op(a, v, on, c, nome) { return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + !!on + '" data-a="' + a + '" data-v="' + e(v) + '">' + bola(c) + '<span>' + e(nome) + '</span></button>'; }
-    return seg('escuro', [['', 'Claro'], ['1', 'Escuro']], m.escuro ? '1' : '') + '<div class="temas">' + l.map(function (x) { return op('tema', x[0], t.p === x[0], x[2], x[1]); }).join('') + '</div>'
+    return seg('escuro', [['', 'Claro'], ['1', 'Escuro']], m.escuro ? '1' : '') + '<h3 class="topo">Temas das datas</h3>' + seg('temaData', [['1', 'Ligados'], ['', 'Desligados']], t.d ? '1' : '') + '<p class="mudo topo">' + (!t.d ? 'Fica sempre o seu tema.' : d ? 'Hoje: ' + e(d[0]) + '. O seu tema volta quando a data passar.' : 'Hoje não há data: vale o seu tema.') + '</p><h3 class="topo">Seu tema</h3><div class="temas">' + l.map(function (x) { return op('tema', x[0], t.p === x[0], x[2], x[1]); }).join('') + '</div>'
       + (t.p === 'liquid' ? '<h3 class="topo">Cores do vidro</h3><div class="temas">' + TEMAS.vidros.map(function (x) { return op('vidro', x.slice(1).join(','), x.slice(1).join() === t.c.join(), x.slice(1), x[0]); }).join('') + '</div><div class="linha topo">' + t.c.map(function (x, i) { return '<label class="cor"><input type="color" data-m="cor" data-v="' + i + '" value="' + e(x) + '"><span>Cor ' + (i + 1) + '</span></label>'; }).join('') + '</div>' : '')
-      + (t.p === 'data' ? '<p class="mudo topo">' + (d ? 'Hoje: ' + e(d[0]) + '. Muda sozinho conforme o dia.' : 'Hoje não há tema de data: fica o Liquid Glass.') + '</p>' : '') + '<p class="mudo topo">O tema vale em todos os seus celulares e tablets ligados ao mesmo Drive. Claro ou escuro é só deste aparelho.</p>';
+      + '<p class="mudo topo">O tema vale em todos os seus celulares e tablets ligados ao mesmo Drive. Claro ou escuro é só deste aparelho.</p>';
   }
   V.cfg = function () {
     var s = Nuvem.estado(), c = N.cfg(T()), m = Dados.meta();
@@ -428,14 +428,14 @@ var App = (function () {
 
     conectar: function () { Nuvem.conectar(function (er) { des(); toast(er || (/^(salvo|ligado)$/.test(Nuvem.estado().k) ? 'Google Drive ligado.' : frase(Nuvem.estado())), !!er); }); }, sinc: function () { if (Nuvem.estado().k === 'renovar') return A.conectar(); return Nuvem.sincronizar().then(function () { toast(frase(Nuvem.estado())); }); },
     atualiza: atualiza, trocaConta: function () { abre('conta', {}); }, desligaConta: function () { fecha(); return Nuvem.desligar().then(function () { des(); toast('Agora toque em Ligar o Google Drive e escolha a conta.'); }); },
-    tema: function (x) { return poeTema({ p: x }); }, vidro: function (x) { return poeTema({ c: x.split(',') }); },
+    tema: function (x) { return poeTema({ p: x }, 1); }, vidro: function (x) { return poeTema({ c: x.split(',') }, 1); }, temaData: function (x) { return poeTema({ d: x ? 1 : 0 }); },
     poeGem: async function () { var k = $('gem_k').value.trim(); if (!Gemini.parece(k)) return toast('Cole a chave inteira, sem espaços.', true); try { await Gemini.testar(k); } catch (x) { return toast(x.message, true); } await Dados.ajustar({ gemini: k }); tentei = {}; $('gem_k').blur(); des(); toast('Gemini ligado.'); filaGemini(); },
     testaGem: async function () { try { await Gemini.testar(Dados.meta().gemini); toast('O Gemini está respondendo.'); } catch (x) { toast(x.message, true); } }, tiraGem: function () { return Dados.ajustar({ gemini: '' }).then(function () { des(); toast('Chave tirada deste aparelho.'); }); },
     escuro: function (x) { return Dados.ajustar({ escuro: x ? 1 : 0 }).then(des, function () { toast('Não consegui gravar neste aparelho.', true); }); },
     guardaCfg: function () { var o = {}, k = ['profDe', 'profAte', 'pessAte', 'acadAte'], m; k.forEach(function (x) { o[x] = $('cfg_' + x).value; }); m = k.map(function (x) { return N.minutos(o[x]); }); if (m.indexOf(null) >= 0 || !(m[0] < m[1] && m[1] <= m[2] && m[2] <= m[3])) return toast('Os horários precisam estar em ordem.', true); o.limiteFds = +$('cfg_limiteFds').value; return grava(function (t) { return Object.assign(N.cfg(t), { apagado: undefined }, o); }, 'Horários guardados.', function () { limpa('cfg.'); }); },
     instalarOk: function () { fecha(); return Dados.ajustar({ visto: 1 }).then(des, des); }
   };
-  function poeTema(o) { return grava(function (t) { return Object.assign({}, t.tema, { id: 'tema', tipo: 'cfg', apagado: undefined }, Visual.arruma(t.tema), o); }); }
+  function poeTema(o, meu) { return grava(function (t) { return Object.assign({}, t.tema, { id: 'tema', tipo: 'cfg', apagado: undefined }, Visual.arruma(t.tema), o); }, meu && Visual.arruma(T().tema).d && Visual.doDia(hoje(), T().temadata) ? 'Guardado. Hoje vale o tema da data; o seu volta depois.' : ''); }
   function poeSaude(t) { var o = N.lerSaude(t); if (!o) return toast('Não reconheci os dados. Rode o Atalho e cole o texto inteiro, que começa com MGT1.', true); return grava(function (tt) { var a = tt[o.id]; return Object.assign({}, a && !a.apagado ? a : {}, o); }, 'Saúde de ' + brs(o.dia) + ' guardada.', function () { fecha(); limpa('sd.'); }); }
   // resposta aberta: grava ao trocar de questão ou ao sair do campo
   async function guardaAberta() { var k = Object.keys(R).filter(function (x) { return x.indexOf('ab.') === 0; }), i, p, ok = true; for (i = 0; i < k.length; i++) { p = k[i].split('.'); ok = await umaAberta(k[i], p[1], p.slice(2).join('.')) && ok; } return ok; }
@@ -464,7 +464,7 @@ var App = (function () {
   }
   function digitando() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
   function pinta(m) {
-    var x = Visual.de(T().tema, !!m.escuro, hoje()), b = document.body, k, tc = document.querySelector('meta[name=theme-color]');
+    var x = Visual.de(T().tema, !!m.escuro, hoje(), T().temadata), b = document.body, k, tc = document.querySelector('meta[name=theme-color]');
     b.className = x.classe + (m.escuro ? ' escuro' : ''); ['m1', 'm2', 'm3'].forEach(function (y) { b.style.removeProperty('--' + y); }); for (k in x.k) b.style.setProperty('--' + k, x.k[k]);
     document.documentElement.style.background = x.k.m1 || x.k.side; if (tc) tc.setAttribute('content', x.k.m1 || x.k.side);
   }

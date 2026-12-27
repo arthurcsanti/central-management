@@ -112,15 +112,24 @@ var App = (function () {
       + (vg.length ? '<h3 class="topo">Mercado: valendo agora</h3>' + vg.slice(0, 12).map(function (v) { return kv('<b>' + e(v.t) + '</b>' + (v.arm ? '<br><span class="mudo">' + e(v.arm) + '</span>' : ''), e(v.valor || '')); }).join('') + (cenario().em ? '<p class="mudo">Da Central Cenário, em ' + br(String(cenario().em).slice(0, 10)) + '.</p>' : '') : ''));
   }
   function quandoEm(ms) { var x = new Date(ms), i = N.iso(x); return i === hoje() ? ('0' + x.getHours()).slice(-2) + ':' + ('0' + x.getMinutes()).slice(-2) : br(i); }
+  function emItem(x, feito) {
+    var k = String(x.conversa || x.id), q = +x.em ? quandoEm(+x.em) : '';
+    return '<div class="email"><b>' + e(x.t || 'Sem assunto') + '</b>' + (x.novo && !feito ? ' <span class="sel avi">novo</span>' : '') + '<br><span class="mudo">' + e(x.de || 'Sem remetente') + (q ? ', ' + q : '') + '</span><div class="linha">'
+      + (/^[0-9a-f]+$/i.test(String(x.conversa || '')) ? fora('https://mail.google.com/mail/u/0/#all/' + x.conversa, 'Abrir') : '') + bt(feito ? 'emailVolta' : 'emailFeito', feito ? 'Reabrir' : 'Resolvido', k, 'm') + (feito ? '' : bt('emailTarefa', 'Virar tarefa', x.id, 'm')) + '</div></div>';
+  }
+  function emGrupo(t, l, vaz, feito) { var m = E.maisEm ? l.length : 3; return '<h3 class="topo">' + t + ' <span class="mudo">' + l.length + '</span></h3>' + (l.length ? l.slice(0, m).map(function (x) { return emItem(x, feito); }).join('') : vazio(vaz)) + (l.length > m ? vazio('E mais ' + (l.length - m) + '.') : ''); }
   function cxEmail() {
-    var l = Agenda.emails(), n = l.filter(function (x) { return x.novo; }).length, d = Agenda.dados(); if (!Agenda.quer('g')) return '';
-    return cx('Do seu Gmail <span class="mudo">' + (n ? pl(n, 'não lido', 'não lidos') : 'tudo lido') + '</span>', (d.erroG ? '<p class="sel avi largo">' + e(d.erroG) + '</p>' : '') + (l.length ? l.slice(0, E.maisEm ? 15 : 4).map(function (x) {
-      return '<div class="email"><b>' + e(x.t) + '</b>' + (x.novo ? ' <span class="sel avi">novo</span>' : '') + '<br><span class="mudo">' + e(x.de) + ', ' + quandoEm(x.em) + '</span><div class="linha">' + bt('emailTarefa', 'Virar tarefa', x.id, 'm') + (x.conversa ? fora('https://mail.google.com/mail/u/0/#all/' + x.conversa, 'Abrir') : '') + '</div></div>'; }).join('') : vazio('Nada nos últimos 7 dias.')) + (l.length > 4 ? bt('maisEm', E.maisEm ? 'Mostrar menos' : 'Ver todos', '', 'm') : ''));
+    var r = Agenda.correio(), d = Agenda.dados(), er = Agenda.quer('g') && d.erroG ? '<p class="sel avi largo">' + e(d.erroG) + '</p>' : '', g, mais;
+    if (!r) return Agenda.quer('g') ? cx('Caixa pessoal', er || vazio('Esperando a primeira leitura do Gmail.')) : '';
+    g = Agenda.separar(r.itens); mais = E.maisEm || g.voce.length > 3 || g.pendente.length > 3 || g.saber.length > 3 || (E.emFeitos && g.feitos.length > 3);
+    return cx('Caixa pessoal', er + '<p>' + pl(+r.total || 0, 'e-mail na caixa', 'e-mails na caixa') + ', ' + pl(+r.naoLidos || 0, 'não lido', 'não lidos') + '.</p>'
+      + emGrupo('Precisa de você', g.voce, 'Nada esperando por você.') + emGrupo('Pendente', g.pendente, 'Nenhuma resposta em aberto.') + emGrupo('Só para saber', g.saber, 'Nada por aqui.') + (E.emFeitos && g.feitos.length ? emGrupo('Resolvidos', g.feitos, '', true) : '')
+      + (mais || g.feitos.length ? '<div class="linha topo">' + (mais ? bt('maisEm', E.maisEm ? 'Mostrar menos' : 'Ver todos', '', 'm') : '') + (g.feitos.length ? bt('emFeitos', E.emFeitos ? 'Esconder resolvidos' : 'Ver resolvidos (' + g.feitos.length + ')', '', 'm') : '') + '</div>' : ''));
   }
   function cxGoogle() {
     var d = Agenda.dados(), al = Agenda.quer('a') || Agenda.quer('g');
     function um(k, nome, er) { return '<h3 class="topo">' + nome + '</h3>' + seg('goo', [[k + '1', 'Ligado'], [k + '0', 'Desligado']], k + (Agenda.quer(k) ? '1' : '0')) + (Agenda.quer(k) && er ? '<p class="sel avi largo">' + e(er) + '</p>' : ''); }
-    return cx('Google Agenda e Gmail', '<p>Os compromissos entram em Hoje e na Agenda. Passagens, reservas e ingressos que chegam no Gmail o Google costuma pôr na agenda sozinho.</p>' + um('a', 'Google Agenda', d.erroA) + um('g', 'E-mails do Gmail', d.erroG) + (al ? '<div class="linha topo">' + bt('buscaGoo', 'Buscar agora', '', 'm') + '</div>' : '') + '<p class="mudo topo">Só leitura: o app não envia, não apaga e não muda nada. A cópia fica só neste aparelho.</p>');
+    return cx('Google Agenda e Gmail', '<p>Os compromissos entram em Hoje e na Agenda. Passagens, reservas e ingressos que chegam no Gmail o Google costuma pôr na agenda sozinho.</p>' + um('a', 'Google Agenda', d.erroA) + um('g', 'E-mails do Gmail', d.erroG) + (al ? '<div class="linha topo">' + bt('buscaGoo', 'Buscar agora', '', 'm') + '</div>' : '') + '<p class="mudo topo">Só leitura: o app não envia, não apaga e não muda nada na sua conta. A agenda fica só neste aparelho. Do Gmail, o assunto e o nome de quem mandou vão para o seu Google Drive, para aparecer também no computador. O texto do e-mail e os endereços nunca são guardados.</p>');
   }
   function aulaHoje() { var g = daGrade(hoje()); return g.length ? cx('Aula de hoje: ' + g.map(function (m) { return e(m.nome); }).join(', '), '<div class="linha">' + bt('colar', 'Colar transcrição', '', 'p') + bt('aulaFotos', 'Fotos do quadro') + '</div>', 'a-acad') : ''; }
   var V = {};
@@ -455,7 +464,9 @@ var App = (function () {
     ir: function (x) { E.tela = x; E.modal = null; des(); $('tela').scrollTop = 0; }, fecha: function () { fecha(); des(); }, perfil: function (x) { E.man = x; des(); }, filtro: function (x) { E.filtro = x; des(); }, aba: function (x) { E.aba = x; des(); }, vista: function (x) { E.vista = x; des(); }, dia: function (x) { E.dia = x; des(); }, diaHoje: function () { E.dia = hoje(); des(); },
     mes: function (x) { var d = N.data(E.dia); E.dia = N.iso(new Date(d.getFullYear(), d.getMonth() + +x, 1)); des(); },
     feito: function (id) { return grava(Dados.com(id, function (t) { return t.feito ? { feito: 0, feitoEm: 0 } : { feito: 1, feitoEm: Date.now() }; })); },
-    res: function (x) { E.res = x; des(); }, maisEm: function () { E.maisEm = !E.maisEm; des(); },
+    res: function (x) { E.res = x; des(); }, maisEm: function () { E.maisEm = !E.maisEm; des(); }, emFeitos: function () { E.emFeitos = !E.emFeitos; des(); },
+    emailFeito: function (k) { var x = Agenda.emails().filter(function (m) { return String(m.conversa || m.id) === k; })[0]; if (x) return grava({ id: Agenda.idOk(x), tipo: 'cfg', em: +x.em || 0 }, 'Marcado como resolvido.'); },
+    emailVolta: function (k) { return Dados.apagar('correio-ok-' + k).then(function () { Nuvem.mudou(); des(); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
     emailTarefa: function (id) { var x = Agenda.emails().filter(function (m) { return m.id === id; })[0]; if (!x) return; abre('tarefa', { area: 'pess' }, 'nt.'); R['nt.t'] = x.t; des(); },
     buscaGoo: async function () {
       if (Nuvem.estado().k === 'offline') return toast('Sem internet para buscar.', true);
@@ -465,7 +476,7 @@ var App = (function () {
     // a janela do Google tem de abrir direto do toque: nada de esperar gravação antes
     goo: function (x) {
       var k = x.charAt(0), on = x.charAt(1) === '1'; if (on === Agenda.quer(k)) return;
-      if (!on) return Agenda.ligar(k, false).then(function () { des(); toast('Desligado. A cópia deste aparelho foi apagada.'); });
+      if (!on) return Agenda.ligar(k, false).then(function () { des(); toast(k === 'g' ? 'Desligado. A lista de e-mails foi apagada daqui e sai do Drive.' : 'Desligado. A cópia deste aparelho foi apagada.'); });
       function vai() { return Agenda.ligar(k, true).then(function () { return Agenda.buscar(true); }).then(contaGoo); }
       if (Nuvem.tem(k)) return vai();
       Nuvem.conectar(function (er) { if (er) return toast(er, true); if (!Nuvem.tem(k)) return toast('Faltou marcar essa permissão na janela do Google. Tente de novo e deixe a caixa marcada.', true); vai(); }, k);
@@ -640,7 +651,7 @@ var App = (function () {
     if (religou || E.modal || !/^(ir|aba|dia|diaHoje|perfil)$/.test(a) || !Nuvem.pronto() || Nuvem.estado().k !== 'renovar') return;
     religou = true; Nuvem.conectar(function (er) { if (!er) { religou = false; toast('Google Drive ligado.'); } desSuave(); });
   }
-  function contaGoo() { var d = Agenda.dados(), er = (Agenda.quer('a') && d.erroA) || (Agenda.quer('g') && d.erroG); des(); toast(er || 'Google atualizado: ' + [Agenda.quer('a') ? pl(d.ev.length, 'compromisso', 'compromissos') : '', Agenda.quer('g') ? pl(d.em.length, 'e-mail', 'e-mails') : ''].filter(Boolean).join(' e ') + '.', !!er); }
+  function contaGoo() { var d = Agenda.dados(), er = (Agenda.quer('a') && d.erroA) || (Agenda.quer('g') && d.erroG); des(); toast(er || 'Google atualizado: ' + [Agenda.quer('a') ? pl(d.ev.length, 'compromisso', 'compromissos') : '', Agenda.quer('g') ? pl(Agenda.emails().length, 'conversa do Gmail', 'conversas do Gmail') : ''].filter(Boolean).join(' e ') + '.', !!er); }
   async function toque(ev) {
     var b = ev.target.closest && ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'fundo' && E.modal && !Object.keys(R).some(function (k) { return /^(nt|ev|au|pr|tr|mt|sd|me|gu|vi|ct|ca|la|cm|mn)\./.test(k); })) A.fecha(); return; }
     if (b.ocupado) return; b.ocupado = true; religa(b.getAttribute('data-a'));   // dois toques seguidos não gravam duas vezes

@@ -7,10 +7,11 @@ var Nuvem = (function () {
   function ligado() { return typeof CLIENT_ID === 'string' && !!CLIENT_ID; }
   function agora() { return new Date().getTime(); }
   function vale() { return !!tok && agora() < venc; }
-  function larga() { tok = null; venc = 0; try { sessionStorage.removeItem('mgt_acesso'); } catch (e) { } }
+  function larga() { tok = null; venc = 0; try { localStorage.removeItem('mgt_acesso'); } catch (e) { } }
   function erro(tipo, txt) { var e = new Error(txt || tipo); e.tipo = tipo; return e; }
   function vigia() { clearTimeout(relogio); if (tok) relogio = setTimeout(function () { if (!vale()) larga(); avisa(); }, Math.max(0, venc - agora()) + 50); }
 
+  // o acesso do Google dura cerca de uma hora; fica só neste aparelho para não pedir de novo ao fechar e abrir o app
   // ---------- acesso ----------
   function carregar() {
     if (!ligado()) return Promise.reject(erro('semid'));
@@ -29,10 +30,10 @@ var Nuvem = (function () {
       if (!r || r.error || !r.access_token) return cb(r && r.error === 'popup_failed_to_open' ? 'O aparelho bloqueou a janela do Google. Libere as janelas e tente de novo.' : 'O Google não liberou o acesso. Tente de novo.');
       if ((' ' + (r.scope || '') + ' ').indexOf(' ' + ESC + ' ') < 0) return cb('Faltou marcar a permissão do Google Drive. Tente de novo e deixe a caixa marcada.');
       tok = r.access_token; venc = agora() + (Number(r.expires_in) || 3600) * 1000 - 60000; problema = '';
-      try { sessionStorage.setItem('mgt_acesso', JSON.stringify({ t: tok, v: venc })); } catch (e) { }
+      try { localStorage.setItem('mgt_acesso', JSON.stringify({ t: tok, v: venc })); } catch (e) { }
       vigia(); avisa(); await sincronizar(); cb(problema ? texto(problema) : '');
     };
-    cli.requestAccessToken({ prompt: '' });
+    var q = { prompt: '' }, em = (Dados.meta() || {}).email; if (em) q.login_hint = em; cli.requestAccessToken(q);
   }
 
   // ---------- Drive ----------
@@ -89,10 +90,10 @@ var Nuvem = (function () {
 
   // ---------- ida e volta ----------
   async function conferirConta() {
-    var u = await js(API + 'about?fields=' + encodeURIComponent('user(permissionId)')), c = u.user && u.user.permissionId, m = Dados.meta();
+    var u = await js(API + 'about?fields=' + encodeURIComponent('user(permissionId,emailAddress)')), c = u.user && u.user.permissionId, m = Dados.meta();
     if (!c) throw erro('depois');
     if (m.conta && m.conta !== c) { larga(); throw erro('conta'); }
-    if (!m.conta) await Dados.ajustar({ conta: c });
+    if (!m.conta || (u.user.emailAddress && m.email !== u.user.emailAddress)) await Dados.ajustar({ conta: c, email: u.user.emailAddress || '' });   // email: só neste aparelho, para o Google abrir direto na conta certa
   }
   async function baixar(dados) {
     var l = await listar(aspas(dados) + ' in parents and trashed=false', 'id,name,md5Checksum'), meta = Dados.meta(), n = Object.assign({}, Dados.outros()), mudou = false, ruim = false, i, x, a;
@@ -155,13 +156,13 @@ var Nuvem = (function () {
   }
   return {
     iniciar: function (f) {
-      avisa = f; try { var g = JSON.parse(sessionStorage.getItem('mgt_acesso') || 'null'); if (g && g.v > agora()) { tok = g.t; venc = g.v; vigia(); } } catch (e) { }
+      avisa = f; try { var g = JSON.parse(localStorage.getItem('mgt_acesso') || 'null'); if (g && g.v > agora()) { tok = g.t; venc = g.v; vigia(); } } catch (e) { }
       if (ligado()) carregar().catch(function () { });
       window.addEventListener('online', function () { if (ligado()) carregar().catch(function () { }); sincronizar(); }); window.addEventListener('offline', function () { avisa(); });
       return contar().then(sincronizar);
     },
-    conectar: conectar, sincronizar: sincronizar, mudou: mudou,
-    desligar: async function () { larga(); problema = ''; pastas = {}; await Dados.ajustar({ conta: '', meuId: '', enviado: 0, salvoEm: 0 }); avisa(); },
+    pronto: function () { return !!(window.google && google.accounts && google.accounts.oauth2); }, conectar: conectar, sincronizar: sincronizar, mudou: mudou,
+    desligar: async function () { larga(); problema = ''; pastas = {}; await Dados.ajustar({ conta: '', email: '', meuId: '', enviado: 0, salvoEm: 0 }); avisa(); },
     ler: function (id) { return api(API + 'files/' + encodeURIComponent(id) + '?alt=media', {}, 300000).then(function (r) { return r.blob(); }); },
     texto: texto,
     // k: semid, desligado, renovar, offline, enviando, erro, salvo, espera, ligado (nada para subir ainda)

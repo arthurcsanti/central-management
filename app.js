@@ -19,6 +19,23 @@ var App = (function () {
   function br(i) { return i ? i.slice(8) + '/' + i.slice(5, 7) : 'sem data'; }
   function brs(i) { return N.isoValido(i) ? SEM[N.data(i).getDay()] + ', ' + br(i) : 'sem data'; }
   function brh(ms) { var d = new Date(ms), t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); return N.iso(d) === hoje() ? 'às ' + t : 'em ' + br(N.iso(d)) + ', às ' + t; }
+  IC.atualiza = 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7';
+  // versão nova: manda o aparelho buscar no site, espera ficar guardada e abre de novo. Rascunho e dados ficam.
+  var novaV = false;
+  async function atualiza() {
+    if (navigator.onLine === false) return toast('Sem internet para buscar a versão nova.', true);
+    toast('Procurando versão nova...');
+    var s = navigator.serviceWorker, r, w, t;
+    try {
+      r = s && (await s.getRegistration()); if (r) await r.update();
+      w = r && (r.installing || r.waiting);
+      if (w && w.state !== 'activated') await new Promise(function (ok, nao) { var x = setTimeout(function () { nao(new Error('demorou')); }, 60000); function ve() { if (w.state === 'activated') { clearTimeout(x); ok(); } else if (w.state === 'redundant') { clearTimeout(x); nao(new Error('parou')); } } w.addEventListener('statechange', ve); ve(); });
+      t = await fetch('./versao.js', { cache: 'no-store' }); if (!t.ok) throw new Error('site'); t = (/'([0-9a-f]{6,})'/.exec(await t.text()) || [])[1]; if (!t) throw new Error('site');
+    } catch (x) { return toast('Não consegui buscar a versão nova. Confira a internet e tente de novo.', true); }
+    if (typeof VERSAO === 'string' && t === VERSAO) { novaV = false; des(); return toast('Você já está na versão mais nova.'); }
+    try { guardaAberta(); await Banco.por('rasc', R); } catch (x) { }
+    location.reload();
+  }
   function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + IC[n] + '"/></svg>'; }
   function bt(a, t, v, c) { return '<button type="button" class="bt ' + (c || '') + '" data-a="' + a + '" data-v="' + e(v) + '">' + t + '</button>'; }
   function seg(a, l, on) { return '<div class="seg">' + l.map(function (o) { return '<button type="button" class="' + (on === o[0] ? 'on' : '') + '" aria-pressed="' + (on === o[0]) + '" data-a="' + a + '" data-v="' + e(o[0]) + '">' + e(o[1]) + '</button>'; }).join('') + '</div>'; }
@@ -294,7 +311,7 @@ var App = (function () {
       + cx('Horários dos perfis', '<div class="c2">' + [['profDe', 'Profissional começa'], ['profAte', 'Pessoal começa'], ['pessAte', 'Acadêmico começa'], ['acadAte', 'Acadêmico termina']].map(function (x) { return campo(x[1], 'cfg.' + x[0], c[x[0]], { tipo: 'time' }); }).join('') + '</div>' + campo('Limite de tarefas por dia no fim de semana', 'cfg.limiteFds', c.limiteFds, { op: [240, 360, 480, 600].concat([240, 360, 480, 600].indexOf(+c.limiteFds) < 0 ? [+c.limiteFds] : []).map(function (x) { return [x, hm(x)]; }) }) + bt('guardaCfg', 'Guardar horários', '', 'p'))
       + cx('Este aparelho', kv('Nome no Drive', e(m.ap)) + kv('Versão', typeof VERSAO === 'string' ? VERSAO : 'teste')) + '</div>';
   };
-  V.menu = function () { return cab('Menu') + '<div class="menu">' + TELAS.filter(function (t) { return ['hoje', 'cal', 'acad'].indexOf(t[0]) < 0; }).map(function (t) { return '<button type="button" data-a="ir" data-v="' + t[0] + '">' + ic(t[0]) + t[1] + (t[0] === 'chat' && discordou().length ? '<span class="sel avi">novo</span>' : '') + '</button>'; }).join('') + '</div>'; };
+  V.menu = function () { return cab('Menu') + '<div class="menu">' + TELAS.filter(function (t) { return ['hoje', 'cal', 'acad'].indexOf(t[0]) < 0; }).map(function (t) { return '<button type="button" data-a="ir" data-v="' + t[0] + '">' + ic(t[0]) + t[1] + (t[0] === 'chat' && discordou().length ? '<span class="sel avi">novo</span>' : '') + '</button>'; }).join('') + '<button type="button" data-a="atualiza" data-v="">' + ic('atualiza') + 'Atualizar' + (novaV ? '<span class="sel avi">nova</span>' : '') + '</button></div><p class="mudo topo">Versão ' + (typeof VERSAO === 'string' ? VERSAO : 'teste') + '</p>'; };
 
   // ---------- janelas ----------
   var M = {};
@@ -410,7 +427,7 @@ var App = (function () {
     pedeApagar: function (id) { abre('apagar', { id: id }); }, apaga: function (id) { fecha(); return Dados.apagar(id).then(function () { if (rapida(id)) return Dados.apagar('gem-' + id); }).then(function () { Nuvem.mudou(); des(); toast('Apagado.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
 
     conectar: function () { Nuvem.conectar(function (er) { des(); toast(er || (/^(salvo|ligado)$/.test(Nuvem.estado().k) ? 'Google Drive ligado.' : frase(Nuvem.estado())), !!er); }); }, sinc: function () { if (Nuvem.estado().k === 'renovar') return A.conectar(); return Nuvem.sincronizar().then(function () { toast(frase(Nuvem.estado())); }); },
-    trocaConta: function () { abre('conta', {}); }, desligaConta: function () { fecha(); return Nuvem.desligar().then(function () { des(); toast('Agora toque em Ligar o Google Drive e escolha a conta.'); }); },
+    atualiza: atualiza, trocaConta: function () { abre('conta', {}); }, desligaConta: function () { fecha(); return Nuvem.desligar().then(function () { des(); toast('Agora toque em Ligar o Google Drive e escolha a conta.'); }); },
     tema: function (x) { return poeTema({ p: x }); }, vidro: function (x) { return poeTema({ c: x.split(',') }); },
     poeGem: async function () { var k = $('gem_k').value.trim(); if (!Gemini.parece(k)) return toast('Cole a chave inteira, sem espaços.', true); try { await Gemini.testar(k); } catch (x) { return toast(x.message, true); } await Dados.ajustar({ gemini: k }); tentei = {}; $('gem_k').blur(); des(); toast('Gemini ligado.'); filaGemini(); },
     testaGem: async function () { try { await Gemini.testar(Dados.meta().gemini); toast('O Gemini está respondendo.'); } catch (x) { toast(x.message, true); } }, tiraGem: function () { return Dados.ajustar({ gemini: '' }).then(function () { des(); toast('Chave tirada deste aparelho.'); }); },
@@ -470,13 +487,20 @@ var App = (function () {
     if (k.indexOf('nt.') === 0 && E.modal) previa(k); if (k.indexOf('fin.') === 0 && $('f_r')) $('f_r').innerHTML = finR();
     if (/^au\.(materia|dia)$/.test(k) && $('au_tem')) { var a = aulaDe(); $('au_tem').innerHTML = temTr(a && a.transcricao); }
   }
+  // acesso vencido: aproveita o primeiro toque de navegação para religar (o iPhone só abre a janela do Google num toque).
+  // Uma vez só até dar certo: quem fecha a janela não é perguntado de novo a cada toque.
+  var religou = false;
+  function religa(a) {
+    if (religou || E.modal || !/^(ir|aba|dia|diaHoje|perfil)$/.test(a) || !Nuvem.pronto() || Nuvem.estado().k !== 'renovar') return;
+    religou = true; Nuvem.conectar(function (er) { if (!er) { religou = false; toast('Google Drive ligado.'); } desSuave(); });
+  }
   async function toque(ev) {
     var b = ev.target.closest && ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'fundo' && E.modal && !Object.keys(R).some(function (k) { return /^(nt|ev|au|pr|tr|mt|sd|me|gu|vi)\./.test(k); })) A.fecha(); return; }
-    if (b.ocupado) return; b.ocupado = true;   // dois toques seguidos não gravam duas vezes
+    if (b.ocupado) return; b.ocupado = true; religa(b.getAttribute('data-a'));   // dois toques seguidos não gravam duas vezes
     try { await A[b.getAttribute('data-a')](b.getAttribute('data-v') || '', b); lembrar(); } catch (x) { if (window.console) console.error(x); toast('Algo falhou. O que já estava guardado continua guardado.', true); } finally { b.ocupado = false; }
   }
   return {
-    acoes: A, E: E, des: des,
+    acoes: A, E: E, des: des, temNova: function () { novaV = true; desSuave(); toast('Tem versão nova do app. Abra o Menu e toque em Atualizar.'); },
     iniciar: async function () {
       E.dia = hoje(); document.addEventListener('click', toque); window.addEventListener('resize', altura); document.addEventListener('input', digitou);
       document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (t.getAttribute && t.getAttribute('data-m') === 'cor') { var c = Visual.arruma(T().tema).c; c[+t.getAttribute('data-v')] = t.value.toUpperCase(); poeTema({ c: c }); } else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
@@ -494,5 +518,9 @@ var App = (function () {
     }
   };
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(function () { });
+if ('serviceWorker' in navigator) {
+  // na primeira instalação não há versão velha: só avisa quando troca uma pela outra
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', function () { App.temNova(); });
+  navigator.serviceWorker.register('./sw.js').catch(function () { });
+}
 App.pronto = App.iniciar();

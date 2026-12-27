@@ -1,9 +1,10 @@
 // Central Management, celular: Google Drive do dono, direto do navegador (Google Identity Services, escopo drive.file).
+// Agenda e Gmail (só leitura) entram no mesmo acesso quando a pessoa liga cada um em Ajustes.
 // Este aparelho grava só o próprio arquivo em Central Management/Dados. "Salvo" só existe depois da resposta do Drive.
 var Nuvem = (function () {
   'use strict';
-  var ESC = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/drive/v3/', SOBE = 'https://www.googleapis.com/upload/drive/v3/files', PASTA = 'application/vnd.google-apps.folder', LIM = 4 * 1024 * 1024;
-  var tok = null, venc = 0, cli = null, carregando = null, rodando = null, denovo = false, pastas = {}, problema = '', arqs = 0, espera = 0, falhas = 0, relogio = 0, avisa = function () { };
+  var ESC = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/drive/v3/', SOBE = 'https://www.googleapis.com/upload/drive/v3/files', MAIS = { a: 'https://www.googleapis.com/auth/calendar.readonly', g: 'https://www.googleapis.com/auth/gmail.readonly' }, PASTA = 'application/vnd.google-apps.folder', LIM = 4 * 1024 * 1024;
+  var tok = null, venc = 0, cli = null, carregando = null, rodando = null, dado = '', denovo = false, pastas = {}, problema = '', arqs = 0, espera = 0, falhas = 0, relogio = 0, avisa = function () { };
   function ligado() { return typeof CLIENT_ID === 'string' && !!CLIENT_ID; }
   function agora() { return new Date().getTime(); }
   function vale() { return !!tok && agora() < venc; }
@@ -22,18 +23,19 @@ var Nuvem = (function () {
     }));
   }
   // tem de ser chamado direto do toque: o iPhone só abre a janela do Google assim
-  function conectar(cb) {
+  function conectar(cb, novo) {
     if (!ligado()) return cb('Falta o Client ID do Google. Até lá, tudo fica guardado neste aparelho.');
     if (!(window.google && google.accounts && google.accounts.oauth2)) { carregar().catch(function () { }); return cb(navigator.onLine === false ? 'Sem internet. Tente quando ela voltar.' : 'Preparando a ligação com o Google. Toque de novo.'); }
     if (!cli) cli = google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: ESC, callback: function (r) { cli.volta(r); }, error_callback: function (e) { cli.volta({ error: e && e.type || 'erro' }); } });
     cli.volta = async function (r) {
       if (!r || r.error || !r.access_token) return cb(r && r.error === 'popup_failed_to_open' ? 'O aparelho bloqueou a janela do Google. Libere as janelas e tente de novo.' : 'O Google não liberou o acesso. Tente de novo.');
       if ((' ' + (r.scope || '') + ' ').indexOf(' ' + ESC + ' ') < 0) return cb('Faltou marcar a permissão do Google Drive. Tente de novo e deixe a caixa marcada.');
-      tok = r.access_token; venc = agora() + (Number(r.expires_in) || 3600) * 1000 - 60000; problema = '';
-      try { localStorage.setItem('mgt_acesso', JSON.stringify({ t: tok, v: venc })); } catch (e) { }
+      dado = ' ' + r.scope + ' '; tok = r.access_token; venc = agora() + (Number(r.expires_in) || 3600) * 1000 - 60000; problema = '';
+      try { localStorage.setItem('mgt_acesso', JSON.stringify({ t: tok, v: venc, e: dado })); } catch (e) { }
       vigia(); avisa(); await sincronizar(); cb(problema ? texto(problema) : '');
     };
-    var q = { prompt: '' }, em = (Dados.meta() || {}).email; if (em) q.login_hint = em; cli.requestAccessToken(q);
+    var m = Dados.meta() || {}, goo = Object.assign({}, m.goo), q = { prompt: '' }, em = m.email; if (novo) goo[novo] = 1;
+    q.scope = [ESC].concat(Object.keys(MAIS).filter(function (k) { return goo[k]; }).map(function (k) { return MAIS[k]; })).join(' '); if (em) q.login_hint = em; cli.requestAccessToken(q);
   }
 
   // ---------- Drive ----------
@@ -47,6 +49,8 @@ var Nuvem = (function () {
     c = await r.json().catch(function () { return {}; }); c = c.error || {};
     var mot = ((c.errors || [])[0] || {}).reason || '';
     if (mot === 'storageQuotaExceeded') throw erro('cheio');
+    if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(mot + JSON.stringify(c.details || ''))) throw erro('apioff');
+    if (r.status === 403 && /insufficientPermissions|SCOPE_INSUFFICIENT/.test(mot + JSON.stringify(c.details || ''))) throw erro('semperm');
     if (r.status === 404) throw erro('sumiu'); if (r.status === 409) throw erro('existe');
     if (r.status === 429 || r.status >= 500 || /rateLimit/i.test(mot)) throw erro('depois');
     throw erro('recusou', c.message || 'Erro ' + r.status);
@@ -156,12 +160,12 @@ var Nuvem = (function () {
   }
   return {
     iniciar: function (f) {
-      avisa = f; try { var g = JSON.parse(localStorage.getItem('mgt_acesso') || 'null'); if (g && g.v > agora()) { tok = g.t; venc = g.v; vigia(); } } catch (e) { }
+      avisa = f; try { var g = JSON.parse(localStorage.getItem('mgt_acesso') || 'null'); if (g && g.v > agora()) { tok = g.t; venc = g.v; dado = g.e || ''; vigia(); } } catch (e) { }
       if (ligado()) carregar().catch(function () { });
       window.addEventListener('online', function () { if (ligado()) carregar().catch(function () { }); sincronizar(); }); window.addEventListener('offline', function () { avisa(); });
       return contar().then(sincronizar);
     },
-    pronto: function () { return !!(window.google && google.accounts && google.accounts.oauth2); }, conectar: conectar, sincronizar: sincronizar, mudou: mudou,
+    pronto: function () { return !!(window.google && google.accounts && google.accounts.oauth2); }, chama: js, vale: vale, tem: function (k) { return vale() && dado.indexOf(' ' + MAIS[k] + ' ') >= 0; }, conectar: conectar, sincronizar: sincronizar, mudou: mudou,
     desligar: async function () { larga(); problema = ''; pastas = {}; await Dados.ajustar({ conta: '', email: '', meuId: '', enviado: 0, salvoEm: 0 }); avisa(); },
     ler: function (id) { return api(API + 'files/' + encodeURIComponent(id) + '?alt=media', {}, 300000).then(function (r) { return r.blob(); }); },
     texto: texto,

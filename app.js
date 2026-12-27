@@ -232,13 +232,24 @@ var App = (function () {
   };
 
   // ---------- saúde ----------
+  function mil(x) { return (x / 1000).toFixed(1).replace('.', ','); }
+  // média dos dias com dados, nos seis meses mais novos; hoje fica fora porque ainda não acabou
+  function mesesSau() {
+    var h = hoje(), o = {};
+    L('saude').forEach(function (r) { if (!N.isoValido(r.dia) || r.dia >= h) return; var m = r.dia.slice(0, 7), x = o[m] || (o[m] = { passos: [], sono: [] }); ['passos', 'sono'].forEach(function (c) { if (r[c] > 0) x[c].push(r[c]); }); });
+    function md(l) { return l.length ? Math.round(l.reduce(function (a, b) { return a + b; }, 0) / l.length) : null; }
+    return Object.keys(o).sort().reverse().map(function (m) { return { t: m.slice(5) + '/' + m.slice(0, 4), passos: md(o[m].passos), sono: md(o[m].sono) }; }).filter(function (x) { return x.passos != null || x.sono != null; }).slice(0, 6);
+  }
   V.sau = function () {
     var h = hoje(), l = [], i, d, mx = 1, ref = L('refeicao', function (r) { return r.dia === h; }).sort(function (a, b) { return a.criado - b.criado; }), u = L('saude').sort(porDia).pop();
     for (i = 6; i >= 0; i--) { d = N.somaDias(h, -i); l.push([d, Dados.pega('saude-' + d)]); }
     l.forEach(function (x) { if (x[1] && x[1].sono > mx) mx = x[1].sono; });
     var tem = l.some(function (x) { return x[1] && x[1].sono != null; }), kc = ref.reduce(function (a, r) { return a + (+r.kcal || 0); }, 0);
-    return cab('Saúde', '', bt('colaSaude', 'Colar saúde', '', 'p') + bt('ir', 'Como fazer o atalho', 'ata', 'm')) + '<div class="gm">'
-      + cx('Sono nos últimos 7 dias', tem ? '<div class="bar a-pess">' + l.map(function (x) { var y = x[1] && x[1].sono; return '<div><span>' + (y == null ? '' : hm(y)) + '</span><i style="height:' + (y || 0) / mx * 70 + '%"></i><span class="mudo">' + SEM[N.data(x[0]).getDay()] + '</span></div>'; }).join('') + '</div>' : vazio('Rode o Atalho no iPhone e toque em Colar saúde.'), 'a-pess')
+    var ps = l.map(function (x) { return x[1] && x[1].passos; }), mp = Math.max.apply(null, ps.map(function (x) { return x || 0; }).concat(1)), ms = mesesSau();
+    return cab('Saúde', '', bt('colaSaude', 'Colar saúde', '', 'p') + bt('trazSaude', 'Trazer do app Saúde') + bt('ir', 'Como fazer o atalho', 'ata', 'm')) + '<div class="gm">'
+      + cx('Sono nos últimos 7 dias', tem ? '<div class="bar a-pess">' + l.map(function (x) { var y = x[1] && x[1].sono; return '<div><span>' + (y == null ? '' : hm(y)) + '</span><i style="height:' + (y || 0) / mx * 70 + '%"></i><span class="mudo">' + SEM[N.data(x[0]).getDay()] + '</span></div>'; }).join('') + '</div>' : vazio('Traga o arquivo do app Saúde ou rode o Atalho e toque em Colar saúde.'), 'a-pess')
+      + (ps.some(function (x) { return x != null; }) ? cx('Passos nos últimos 7 dias, em mil', '<div class="bar a-pess">' + l.map(function (x, k) { var y = ps[k]; return '<div><span>' + (y == null ? '' : mil(y)) + '</span><i style="height:' + (y || 0) / mp * 70 + '%"></i><span class="mudo">' + SEM[N.data(x[0]).getDay()] + '</span></div>'; }).join('') + '</div>', 'a-pess') : '')
+      + (ms.length ? cx('Média por dia, mês a mês', ms.map(function (m) { return kv(m.t, [m.passos == null ? '' : m.passos.toLocaleString('pt-BR') + ' passos', m.sono == null ? '' : hm(m.sono) + ' de sono'].filter(Boolean).join('<br>')); }).join(''), 'a-pess') : '')
       + cx(u ? 'Último dia: ' + brs(u.dia) : 'Último dia', u ? [['sono', 'Sono', hm], ['passos', 'Passos', function (x) { return x.toLocaleString('pt-BR'); }], ['exercicio', 'Exercício', hm], ['bpm', 'Batimento em repouso', function (x) { return x + ' bpm'; }]].filter(function (k) { return u[k[0]] != null; }).map(function (k) { return kv(k[1], k[2](u[k[0]])); }).join('') : vazio('Sem dados ainda.'), 'a-pess')
       + cx('O que comi hoje', ref.map(function (r) { return '<div class="kv"><span>' + e(r.t) + '<br><span class="mudo">' + (r.kcal ? 'cerca de ' + Math.round(r.kcal) + ' kcal (estimativa)' : 'estimativa pendente') + '</span></span>' + bt('pedeApagar', 'Tirar', r.id, 'm') + '</div>'; }).join('') + (kc ? kv('<b>Soma das estimativas</b>', 'cerca de ' + Math.round(kc) + ' kcal') : '') + campo('Toque no microfone do teclado e fale', 'ref.t', '', { linhas: 2, dica: 'Ex.: almoço, arroz, feijão, frango e salada' }) + bt('comi', 'Guardar refeição', '', 'p') + '<p class="mudo topo">Calorias são sempre estimativa, feita pelo Claude quando o computador liga.</p>', 'a-pess') + '</div>';
   };
@@ -413,6 +424,12 @@ var App = (function () {
   };
   M.materia = function (o) { var m = Dados.pega(o.id) || {}, d = dias(m); return '<h2>' + (m.id ? 'Editar matéria' : 'Nova matéria') + '</h2>' + campo('Nome', 'mt.nome', m.nome) + '<div class="campo"><span>Dias da aula</span><div class="linha">' + [1, 2, 3, 4, 5, 6].map(function (i) { return '<button type="button" class="bt m' + (d.indexOf(i) >= 0 ? ' p' : '') + '" aria-pressed="' + (d.indexOf(i) >= 0) + '" data-a="mtDia" data-v="' + i + '">' + SEM[i] + '</button>'; }).join('') + '</div></div>' + campo('Professor (opcional)', 'mt.prof', m.prof) + campo('Curso (opcional)', 'mt.curso', m.curso) + campo('Instituição (opcional)', 'mt.inst', m.inst) + pe('guardaMat', 'Guardar matéria', m.id) + (m.id ? '<div class="topo">' + bt('pedeApagar', 'Apagar', m.id, 'm') + '</div>' : ''); };
   function dias(m) { var x = v('mt.dias', (m.dias || []).join(',')); return x ? x.split(',').map(Number) : []; }
+  M.trazSau = function () {
+    var m = E.modal, r = m.r, q = r && r.q;
+    if (m.lendo) return '<h2>Trazer do app Saúde</h2><p>Lendo o arquivo: <b id="sauPc">0%</b></p><p class="mudo">Deixe esta tela aberta.</p>';
+    if (r) return '<h2>O que veio no arquivo</h2>' + kv('Período', [r.de, r.ate].map(function (x) { return x.split('-').reverse().join('/'); }).join(' a ')) + [['passos', 'Passos'], ['sono', 'Sono'], ['exercicio', 'Exercício'], ['bpm', 'Batimento em repouso']].map(function (c) { return kv(c[1], q[c[0]] ? pl(q[c[0]], 'dia', 'dias') : 'não veio'); }).join('') + '<p class="mudo topo">Só o resumo de cada dia é guardado, e segue para o seu Drive com o resto. O que você já anotou não muda.</p>' + pe('guardaTraz', 'Guardar', '');
+    return '<h2>Trazer do app Saúde</h2>' + passos(['No iPhone, abra o app Saúde e toque na sua foto, no alto.', 'No fim da tela, toque em Exportar Todos os Dados de Saúde e espere.', 'Escolha Salvar em Arquivos.', 'Volte aqui e escolha o arquivo exportar.zip.']) + (m.erro ? '<p class="sel err largo">' + e(m.erro) + '</p>' : '') + '<label class="solta"><input type="file" accept=".zip,.xml,application/zip,text/xml" data-m="sauArq">Escolher o arquivo</label><p class="mudo topo">O arquivo é lido aqui no aparelho e não é enviado para lugar nenhum.</p><div class="linha topo">' + bt('fecha', 'Cancelar') + '</div>';
+  };
   M.saude = function () { return '<h2>Colar saúde</h2><p class="mudo">Rode o Atalho no iPhone, volte aqui, toque no campo e escolha Colar.</p>' + campo('Dados copiados pelo Atalho', 'sd.t', '', { linhas: 7 }) + pe('guardaSaude', 'Guardar saúde', ''); };
   M.meta = function (o) { var m = Dados.pega(o.id) || {}; return '<h2>' + (m.id ? 'Editar meta' : 'Nova meta') + '</h2>' + campo('O que é', 'me.t', m.t) + '<div class="c2">' + campo('Valor', 'me.valor', m.valor, { tipo: 'number' }) + campo('Já guardado', 'me.guardado', m.guardado || 0, { tipo: 'number' }) + campo('Prioridade (1 vem primeiro)', 'me.prioridade', m.prioridade || metas().length + 1, { tipo: 'number' }) + '</div>' + pe('guardaMeta', 'Guardar meta', m.id); };
   M.contaMes = function (o) { var x = itemMes(o.id); if (!x) return '<h2>Conta</h2>' + vazio('Esta conta não está mais neste mês.') + '<div class="linha topo">' + bt('fecha', 'Fechar') + '</div>'; return '<h2>' + e(x.t) + '</h2><p class="mudo">Vence ' + br(x.dia) + (x.origem ? '. O valor muda só neste mês.' : '') + '</p>' + campo(x.papel === 'cartao' ? 'Valor da fatura' : 'Valor', 'cm.valor', x.valor || '', { tipo: 'number' }) + pe('guardaValor', o.paga ? 'Guardar e marcar como paga' : 'Guardar valor', x.id) + '<div class="linha topo">' + bt('tiraConta', 'Apagar', x.id, 'm') + '</div>'; };
@@ -510,6 +527,7 @@ var App = (function () {
     editaMat: function (id) { abre('materia', { id: id }, 'mt.'); }, mtDia: function (i) { var d = dias(Dados.pega(E.modal.id) || {}), k = d.indexOf(+i); if (k < 0) d.push(+i); else d.splice(k, 1); R['mt.dias'] = d.sort().join(','); des(); },
     guardaMat: function (id) { var m = Dados.pega(id) || {}, t = v('mt.nome', m.nome).trim(), d = dias(m); if (!t) return toast('Escreva o nome da matéria.', true); return grava(function (tt) { return Object.assign({}, id ? tt[id] : { tipo: 'materia' }, { nome: t, dias: d, prof: v('mt.prof', m.prof).trim(), curso: v('mt.curso', m.curso).trim(), inst: v('mt.inst', m.inst).trim() }); }, 'Matéria guardada.', function () { fecha(); limpa('mt.'); }); },
 
+    trazSaude: function () { abre('trazSau', {}); }, guardaTraz: function () { var o = E.modal && E.modal.dias; if (!o) return; var n = 0; return grava(Object.keys(o).sort().map(function (d) { return function (t) { var x = Saude.junta(t['saude-' + d], d, o[d]); if (x) n++; return x; }; }), '', function () { fecha(); toast(n ? 'Saúde guardada: ' + pl(n, 'dia', 'dias') + '.' : 'Nada novo: esses dias já estavam aqui.'); }); },
     colaSaude: async function () { var t = ''; try { t = await navigator.clipboard.readText(); } catch (x) { } if (N.lerSaude(t)) return poeSaude(t); abre('saude', {}, 'sd.'); }, guardaSaude: function () { return poeSaude(v('sd.t')); },
     comi: function () { var t = v('ref.t').trim(); if (!t) return toast('Fale ou escreva o que comeu.', true); return grava({ tipo: 'refeicao', dia: hoje(), t: t }, 'Refeição guardada.', function () { limpa('ref.'); }); },
 
@@ -557,6 +575,13 @@ var App = (function () {
     instalarOk: function () { fecha(); return Dados.ajustar({ visto: 1 }).then(des, des); }
   };
   function poeTema(o, meu) { return grava(function (t) { return Object.assign({}, t.tema, { id: 'tema', tipo: 'cfg', apagado: undefined }, Visual.arruma(t.tema), o); }, meu && Visual.arruma(T().tema).d && Visual.doDia(hoje(), T().temadata) ? 'Guardado. Hoje vale o tema da data; o seu volta depois.' : ''); }
+  async function sauArq(inp) {
+    var f = inp.files && inp.files[0], m = E.modal; if (!f || !m || m.lendo) return;
+    m.lendo = true; m.erro = ''; des();
+    try { var o = await Saude.ler(f, function (p) { var x = document.getElementById('sauPc'); if (x) x.textContent = p + '%'; }), r = Saude.resumo(o); if (!r.dias) throw Object.assign(new Error('Não achei passos, sono, exercício nem batimento neste arquivo.'), { dito: true }); m.dias = o; m.r = r; }
+    catch (x) { m.erro = x && x.dito ? x.message : 'Não consegui ler este arquivo. Tente de novo.'; }
+    m.lendo = false; if (E.modal === m) des();
+  }
   function poeSaude(t) { var o = N.lerSaude(t); if (!o) return toast('Não reconheci os dados. Rode o Atalho e cole o texto inteiro, que começa com MGT1.', true); return grava(function (tt) { var a = tt[o.id]; return Object.assign({}, a && !a.apagado ? a : {}, o); }, 'Saúde de ' + brs(o.dia) + ' guardada.', function () { fecha(); limpa('sd.'); }); }
   // resposta aberta: grava ao trocar de questão ou ao sair do campo
   async function guardaAberta() { var k = Object.keys(R).filter(function (x) { return x.indexOf('ab.') === 0; }), i, p, ok = true; for (i = 0; i < k.length; i++) { p = k[i].split('.'); ok = await umaAberta(k[i], p[1], p.slice(2).join('.')) && ok; } return ok; }
@@ -625,7 +650,7 @@ var App = (function () {
     acoes: A, E: E, des: des, temNova: function () { novaV = true; desSuave(); toast('Tem versão nova do app. Abra o Menu e toque em Atualizar.'); },
     iniciar: async function () {
       E.dia = hoje(); document.addEventListener('click', toque); window.addEventListener('resize', altura); document.addEventListener('input', digitou);
-      document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (t.getAttribute && t.getAttribute('data-m') === 'cor') { var c = Visual.arruma(T().tema).c; c[+t.getAttribute('data-v')] = t.value.toUpperCase(); poeTema({ c: c }); } else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
+      document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (t.getAttribute && t.getAttribute('data-m') === 'sauArq') sauArq(t); else if (t.getAttribute && t.getAttribute('data-m') === 'cor') { var c = Visual.arruma(T().tema).c; c[+t.getAttribute('data-v')] = t.value.toUpperCase(); poeTema({ c: c }); } else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
       document.addEventListener('focusout', function () { setTimeout(function () { if (atrasado && !digitando()) des(); }, 300); }); document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && E.modal) A.fecha(); });
       try { await Dados.iniciar(); Object.assign(R, await Banco.ler('rasc')); } catch (x) { $('tela').innerHTML = '<div class="dentro">' + cx('Não consegui abrir a memória do app', '<p>Saia da navegação privada, confira o espaço livre e abra de novo.</p>') + '</div>'; return; }
       var ios = /iPhone|iPad|iPod/.test(navigator.userAgent), app = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);

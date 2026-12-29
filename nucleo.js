@@ -2,7 +2,7 @@
 // Regra dos dados em FORMATO-DADOS.md. Mudou aqui = rodar celular\montar.py e os testes.
 var Nucleo = (function () {
   var FORMATO = 1;
-  var TIPOS = ['tarefa', 'evento', 'materia', 'aula', 'prova', 'questao', 'simulado', 'trabalho', 'meta', 'gasto', 'conta', 'saude', 'refeicao', 'viagem', 'arquivo', 'pedido', 'cfg'];
+  var TIPOS = ['tarefa', 'evento', 'materia', 'aula', 'prova', 'questao', 'simulado', 'trabalho', 'meta', 'gasto', 'conta', 'saude', 'refeicao', 'viagem', 'arquivo', 'pedido', 'poupa', 'cfg'];
   var AREAS = { prof: 'Profissional', pess: 'Pessoal', acad: 'Acadêmico', fin: 'Financeiro' };
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function iso(d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }

@@ -4,7 +4,7 @@ var App = (function () {
   var N = Nucleo, E = { tela: 'hoje', man: '', dia: '', filtro: '', aba: 'aulas', aula: '', vista: 'res', sim: '', i: 0, modal: null, viagem: '', trab: '' }, R = {}, atrasado = false, tGuarda = 0;
   var SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], SEMN = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   var IC = { hoje: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', cal: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', acad: 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6', fin: 'M3 6h18v13H3zM3 10h18M7 15h4', sau: 'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z', via: 'M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', chat: 'M4 5h16v11H9l-5 4z', cfg: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6', mais: 'M12 5v14M5 12h14', menu: 'M4 6h16M4 12h16M4 18h16', ata: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5' };
-  var TELAS = [['hoje', 'Hoje'], ['cal', 'Agenda'], ['acad', 'Faculdade'], ['sau', 'Saúde'], ['fin', 'Financeiro'], ['via', 'Viagens'], ['chat', 'Claude'], ['ata', 'Atalhos'], ['cfg', 'Ajustes']];
+  var TELAS = [['hoje', 'Hoje'], ['cal', 'Agenda'], ['acad', 'Faculdade'], ['sau', 'Saúde'], ['fin', 'Financeiro'], ['jogo', 'Desafio'], ['via', 'Viagens'], ['chat', 'Claude'], ['ata', 'Atalhos'], ['cfg', 'Ajustes']];
 
   // ---------- miudezas ----------
   function $(i) { return document.getElementById(i); }
@@ -19,6 +19,7 @@ var App = (function () {
   function br(i) { return i ? i.slice(8) + '/' + i.slice(5, 7) : 'sem data'; }
   function brs(i) { return N.isoValido(i) ? SEM[N.data(i).getDay()] + ', ' + br(i) : 'sem data'; }
   function brh(ms) { var d = new Date(ms), t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); return N.iso(d) === hoje() ? 'às ' + t : 'em ' + br(N.iso(d)) + ', às ' + t; }
+  IC.jogo = 'M5 21h14M12 17v4M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2a4 4 0 0 0 4 4M17 5h4v2a4 4 0 0 1-4 4';
   IC.atualiza = 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7';
   // versão nova: manda o aparelho buscar no site, espera ficar guardada e abre de novo. Rascunho e dados ficam.
   var novaV = false;
@@ -335,6 +336,33 @@ var App = (function () {
       + (lc.length ? '<details class="topo"><summary>' + pl(lc.length, 'lançamento', 'lançamentos') + '</summary>' + lc.slice(0, 80).map(function (x) { return kv(e(x.t) + '<br><span class="mudo">' + br(x.dia) + ', ' + e(x.cat || 'Outros') + '</span>', Pagar.rs(x.valor) + (x.manual ? '<br>' + bt('pedeApagar', 'Apagar', x.id, 'm') : '')); }).join('') + (lc.length > 80 ? '<p class="mudo">Aqui vão os 80 mais novos. Todos estão no computador.</p>' : '') + '</details>' : ''), 'a-fin') + '</div>';
   };
 
+  // ---------- desafio: o jogo de economizar (regras e desenho no jogo.js, o mesmo arquivo do computador) ----------
+  var jAntes = null;   // { n: peças que já estavam no lugar, em: hora }: as novas entram com movimento
+  function jR() { return Jogo.resumo(T(), hoje()); }
+  function jCoisa(id) { return Jogo.cfg(T()).coisas.filter(function (x) { return x.id === id; })[0]; }
+  function jAssin(id) { return Jogo.cfg(T()).assin.filter(function (x) { return x.id === id; })[0]; }
+  function jPalco(r) {
+    var ms = Jogo.metas(T()), passou = jAntes ? Date.now() - jAntes.em : 0, de; if (passou > 2500) jAntes = null; de = jAntes ? jAntes.n : null;
+    if (!r.meta) return cx('O que você quer comprar?', vazio('Diga o produto e o preço. Cada valor guardado vira uma peça dele.') + bt('editaMeta', 'Escolher o produto', '', 'p'), 'a-fin');
+    return cx(e(r.meta.t), (ms.length > 1 ? '<div class="linha baixo">' + ms.filter(function (m) { return m.id !== r.meta.id; }).map(function (m) { return bt('jTroca', e(m.t), m.id, 'm'); }).join('') + '</div>' : '') + '<div class="jg-palco">' + Jogo.cena(r, de, passou) + '</div>' + kv('<b>' + rs(r.guardado) + ' de ' + rs(r.meta.valor) + '</b>', r.cheias + ' de ' + pl(r.pecas, 'peça', 'peças')) + '<div class="prog"><i style="width:' + r.pct + '%"></i></div>'
+      + (r.completa ? '<p class="sel ok largo">Produto montado. O dinheiro está guardado: pode comprar.</p>' : '<p class="mudo topo">A próxima peça entra com ' + rs(r.proxima) + '.' + (r.reserva ? ' ' + pl(r.reserva, 'peça clara espera', 'peças claras esperam') + ' você separar o dinheiro.' : '') + '</p>')
+      + '<div class="linha topo">' + bt('jFoto', r.foto ? 'Trocar a foto' : 'Colocar a foto do produto', '', r.foto ? 'm' : 'p') + (r.foto ? bt('jFotoTira', 'Tirar a foto', '', 'm') : '') + '</div>', 'a-fin');
+  }
+  function jPlacar(r) {
+    function nu(t, x) { return '<div><span class="mudo">' + t + '</span><b>' + x + '</b></div>'; }
+    return cx('', '<div class="flx tres">' + nu('Nível', r.nivel) + nu('Pontos', r.pontos) + nu('Sem gastar', pl(r.seq, 'dia', 'dias')) + '</div><div class="prog"><i style="width:' + (r.pontos - r.nivelDe) / (r.nivelAte - r.nivelDe) * 100 + '%"></i></div><p class="mudo topo">Faltam ' + pl(r.nivelAte - r.pontos, 'ponto', 'pontos') + ' para o nível ' + (r.nivel + 1) + '</p>'
+      + kv('Missão da semana: economizar em 3 dias' + (r.semana >= 3 ? ' <span class="sel ok">+30 pontos</span>' : ''), '<span class="jg-dias" role="img" aria-label="' + Math.min(3, r.semana) + ' de 3">' + [0, 1, 2].map(function (i) { return '<i class="' + (i < r.semana ? 'on' : '') + '"></i>'; }).join('') + '</span>'), 'a-fin');
+  }
+  V.jogo = function () {
+    var r = jR(), c = r.cfg, l = Jogo.lances(T()), q = r.conquistas.filter(function (x) { return x.tem; }).length;
+    return cab('Desafio', 'Cada gasto que você evita ajuda a montar o que você quer comprar') + '<div class="gm">' + jPalco(r)
+      + cx('Deu vontade de gastar com o quê?', (c.coisas.length ? '<div class="jg-coisas">' + c.coisas.map(function (x) { var p = r.porCoisa['#' + x.id]; return '<button type="button" class="jg-coisa" data-a="jLance" data-v="' + e(x.id) + '">' + Jogo.icone(x.ic) + '<b>' + e(x.t) + '</b><span class="mudo">' + (p && p.vezes ? pl(p.vezes, 'vez', 'vezes') + ', ' + rs(p.evitou) : +x.valor ? 'cerca de ' + rs(x.valor) : 'sem valor') + '</span></button>'; }).join('') + '</div>' : vazio('Monte a sua lista: o que costuma levar o seu dinheiro.')) + '<div class="linha">' + bt('jCoisa', 'Adicionar', '', c.coisas.length ? 'm' : 'p') + (c.coisas.length ? bt('jCoisas', 'Arrumar a lista', '', 'm') : '') + '</div>', 'a-fin')
+      + cx('Para separar', '<div class="gr">' + rs(r.separar) + '</div>' + vazio(r.separar ? 'É o que você deixou de gastar. Passe para onde guarda o dinheiro e marque aqui: só então vira peça.' : 'O que você deixar de gastar aparece aqui.') + (r.meta ? bt('jSepara', 'Já guardei', '', r.separar ? 'p' : '') : ''), 'a-fin') + jPlacar(r)
+      + cx('O que aconteceu', (r.evitado || r.gastou ? kv('Não saiu', '<b>' + rs(r.evitado) + '</b>') + kv('Saiu mesmo assim', rs(r.gastou)) : '') + (l.length ? l.slice(0, E.jMax || 10).map(function (x) { return '<div class="ct"><b>' + e(x.t) + '</b> <span class="sel ' + (x.papel === 'evitei' ? 'ok">não gastei' : x.papel === 'gastei' ? 'avi">gastei' : '">guardei') + '</span><br><span class="mudo">' + br(x.dia) + ', ' + rs(x.valor) + (x.nota ? '. ' + e(x.nota) : '') + '</span><div class="linha">' + bt('jApaga', 'Apagar', x.id, 'm') + '</div></div>'; }).join('') : vazio('Nada anotado ainda.')) + (l.length > (E.jMax || 10) ? bt('jMais', 'Ver mais') : ''), 'a-fin')
+      + cx('Assinaturas', (c.assin.length ? c.assin.map(function (a) { var m = Jogo.mesesDe(a, hoje()); return '<div class="ct"><b>' + e(a.t) + '</b> <span class="sel' + (a.fica ? '">ficou' : ' ok">cancelada') + '</span><br><span class="mudo">' + rs(a.valor) + ' por mês' + (m ? ', já rendeu ' + rs(m * a.valor) : '') + '</span><div class="linha">' + bt('jAssin', 'Editar', a.id, 'm') + '</div></div>'; }).join('') + kv('<b>Ficaram</b>', rs(r.mantido) + ' por mês') + kv('<b>Canceladas</b>', rs(r.cortado) + ' por mês a menos') : vazio('Anote as que ficaram e as que você cancelou. A cancelada soma todo mês.')) + '<div class="topo">' + bt('jAssin', 'Adicionar assinatura') + '</div>', 'a-fin')
+      + cx('Conquistas: ' + q + ' de ' + r.conquistas.length, '<div class="jg-conqs">' + r.conquistas.map(function (x) { return '<div class="jg-conq' + (x.tem ? ' tem' : '') + '"><b>' + x.nome + '</b><span class="mudo">' + x.como + '</span>' + (x.tem ? '<span class="sel ok">conquistada</span>' : '<div class="prog"><i style="width:' + x.pct + '%"></i></div>') + '</div>'; }).join('') + '</div>', 'a-fin') + '</div>';
+  };
+
   // ---------- viagens ----------
   V.via = function () {
     var x = Dados.pega(E.viagem), h = hoje();
@@ -453,6 +481,20 @@ var App = (function () {
   M.cartao = function () { return '<h2>Novo cartão</h2><p class="mudo">A fatura aparece todo mês. O valor você põe em cada mês.</p><div class="c2">' + campo('Nome do cartão', 'ca.t', '') + campo('Dia do vencimento', 'ca.dia', '', { tipo: 'number' }) + '</div>' + pe('guardaCartao', 'Guardar cartão'); };
   M.lanca = function () { return '<h2>Lançar sem extrato</h2>' + campo('O que foi', 'la.t', '') + '<div class="c2">' + campo('Valor', 'la.valor', '', { tipo: 'number' }) + campo('Tipo', 'la.s', 'saiu', { op: [['saiu', 'Saiu'], ['entrou', 'Entrou']] }) + campo('Dia', 'la.dia', hoje(), { tipo: 'date' }) + campo('Categoria', 'la.cat', 'Outros', { op: CATS.map(function (c) { return [c, c]; }) }) + '</div>' + pe('guardaLanca', 'Lançar'); };
   M.mens = function () { var r = mens().reg; return '<h2>Mensalidade da faculdade</h2><div class="c2">' + campo('Valor', 'mn.valor', r.valor || '', { tipo: 'number' }) + campo('Dia do vencimento', 'mn.diaMes', r.diaMes || '', { tipo: 'number' }) + campo('Quem paga (vazio se for você)', 'mn.quem', r.quem) + campo('WhatsApp de quem paga, com DDD', 'mn.zap', r.zap, { tipo: 'tel' }) + campo('Tipo da chave Pix', 'mn.tipoChave', r.tipoChave || 'celular', { op: CHAVES }) + campo('Chave Pix de quem recebe', 'mn.chave', r.chave) + campo('Nome de quem recebe', 'mn.nomePix', r.nomePix) + campo('Cidade de quem recebe (opcional)', 'mn.cidade', r.cidade) + '</div>' + pe('guardaMens', 'Guardar dados'); };
+  M.jLance = function (o) { var c = jCoisa(o.id) || {}; return '<h2>' + e(c.t) + '</h2><div class="c2">' + campo('Quanto seria', 'dj.valor', c.valor || '', { tipo: 'number' }) + campo('Dia', 'dj.dia', hoje(), { tipo: 'date' }) + '</div>' + campo('Anotação (opcional)', 'dj.nota', '') + '<div class="linha topo">' + bt('guardaNao', 'Não gastei', o.id, 'p') + bt('jGastei', 'Gastei', o.id) + bt('fecha', 'Cancelar') + '</div>'; };
+  M.jSepara = function () { var r = jR(); return '<h2>Já guardei</h2><p class="mudo">O app não mexe no banco: ele só anota o que você já guardou.</p>' + campo('Quanto foi guardado', 'dj.sep', r.separar || '', { tipo: 'number' }) + pe('guardaSep', 'Guardar', ''); };
+  M.jCoisa = function (o) { var c = jCoisa(o.id) || {}; return '<h2>' + (c.id ? 'Editar' : 'Adicionar à lista') + '</h2>' + campo('O que é', 'dj.t', c.t) + '<div class="c2">' + campo('Quanto costuma ser', 'dj.cv', c.valor || '', { tipo: 'number' }) + campo('Desenho', 'dj.ic', c.ic || 'outro', { op: Jogo.icones() }) + '</div>' + pe('guardaCoisa', 'Guardar', c.id) + (c.id ? '<div class="topo">' + bt('jCoisaTira', 'Tirar da lista', c.id, 'm') + '</div>' : ''); };
+  M.jCoisas = function () { return '<h2>Arrumar a lista</h2>' + Jogo.cfg(T()).coisas.map(function (c) { return kv(e(c.t) + ' <span class="mudo">' + (+c.valor ? rs(c.valor) : 'sem valor') + '</span>', bt('jCoisa', 'Editar', c.id, 'm')); }).join('') + '<div class="linha topo">' + bt('fecha', 'Pronto', '', 'p') + bt('jCoisa', 'Adicionar') + '</div>'; };
+  M.jAssin = function (o) { var a = jAssin(o.id) || { fica: 1 }; return '<h2>' + (a.id ? 'Editar assinatura' : 'Adicionar assinatura') + '</h2>' + campo('Nome', 'dj.at', a.t) + '<div class="c2">' + campo('Valor por mês', 'dj.av', a.valor || '', { tipo: 'number' }) + campo('Situação', 'dj.af', a.fica ? '1' : '0', { op: [['1', 'Ficou'], ['0', 'Cancelei']] }) + '</div>' + campo('Cancelada em (dia qualquer do mês)', 'dj.ad', a.desde ? a.desde + '-01' : hoje(), { tipo: 'date' }) + pe('guardaAssin', 'Guardar', a.id) + (a.id ? '<div class="topo">' + bt('jAssinTira', 'Apagar', a.id, 'm') + '</div>' : ''); };
+  M.jApaga = function (o) { var p = Dados.pega(o.id) || {}; return '<h2>Apagar?</h2><p>' + e(p.t) + ', ' + rs(p.valor) + '</p><p class="mudo">Os pontos saem' + (p.papel === 'separei' ? ' e o valor sai do que está guardado.' : '.') + '</p>' + pe('jApagou', 'Apagar', o.id); };
+  M.jFotoTira = function () { return '<h2>Tirar a foto do produto?</h2>' + pe('jFotoTirou', 'Tirar', ''); };
+  M.jFoto = function (o) {
+    var f = o.f, x; if (f && !f.o) f.o = Jogo.aplica(f); x = f && f.o;
+    return '<h2>Foto do produto</h2>' + (o.erro ? '<p class="sel err largo">' + e(o.erro) + '</p>' : '') + '<label class="solta"><input type="file" accept="image/*" data-m="jFoto">' + (f ? 'Escolher outra foto' : 'Escolher a foto do produto') + '</label>'
+      + (f ? '<div class="jg-prev"><img alt="Prévia do recorte" src="' + x.ver + '" data-a="jFotoToca"></div>' + (x.erro ? '<p class="sel avi largo">' + e(x.erro) + '</p>' : '') + '<div class="linha topo">' + bt('jFotoForca', 'Recortar menos', -1, 'm') + bt('jFotoForca', 'Recortar mais', 1, 'm') + (f.toques.length ? bt('jFotoVolta', 'Desfazer toque', '', 'm') : '') + bt('jFotoSem', f.corta ? 'Deixar o fundo' : 'Tirar o fundo', '', 'm') + '</div><p class="mudo topo">Sobrou fundo? Toque nele na foto para apagar. Recorte em ' + f.forca + ' de 5.</p>'
+        : '<p class="mudo topo">Fundo liso recorta melhor. No iPhone, segure o dedo em cima do produto no app Fotos, toque em Compartilhar e salve a imagem: ela já vem recortada.</p>')
+      + '<div class="linha topo">' + (f && !x.erro ? bt('jFotoOk', 'Guardar foto', '', 'p') : '') + bt('fecha', 'Cancelar') + '</div>';
+  };
   M.guardei = function (o) { var m = Dados.pega(o.id) || {}; return '<h2>Guardei mais</h2><p>' + e(m.t) + '</p>' + campo('Quanto', 'gu.v', '', { tipo: 'number' }) + pe('somaMeta', 'Somar', m.id); };
   M.viagem = function (o) { var x = Dados.pega(o.id) || {}; return '<h2>' + (x.id ? 'Editar viagem' : 'Nova viagem') + '</h2>' + campo('Para onde', 'vi.t', x.t) + '<div class="c2">' + campo('De', 'vi.de', x.de, { tipo: 'date' }) + campo('Até', 'vi.ate', x.ate, { tipo: 'date' }) + '</div>' + campo('Anotações', 'vi.nota', x.nota, { linhas: 4 }) + pe('guardaVia', 'Guardar viagem', x.id); };
   M.apagar = function (o) { var x = Dados.pega(o.id) || {}; return '<h2>Apagar?</h2><p>' + e(x.t || x.nome || x.assunto || alvo(o.id) || 'Este item') + '</p><p class="mudo">Some deste aparelho e dos outros.</p>' + pe('apaga', 'Apagar', o.id); };
@@ -465,7 +507,38 @@ var App = (function () {
   function fecha() { if (E.modal && E.modal.url) URL.revokeObjectURL(E.modal.url); E.modal = null; }
 
   // ---------- botões ----------
+  // guarda e conta o que mudou no jogo: pontos, nível e peças novas
+  function jGrava(l, txt, prefixo) {
+    var a = jR(); return grava(l, '', function () { var d = jR(); if (d.cheias > a.cheias) jAntes = { n: a.cheias, em: Date.now() }; else jAntes = null; fecha(); limpa(prefixo || 'dj.'); toast(d.completa && !a.completa ? 'Produto montado. Pode comprar!' : txt + (d.pontos > a.pontos ? ' +' + pl(d.pontos - a.pontos, 'ponto', 'pontos') + '.' : '') + (d.nivel > a.nivel ? ' Você chegou ao nível ' + d.nivel + '.' : '') + (d.cheias > a.cheias ? ' ' + pl(d.cheias - a.cheias, 'peça nova', 'peças novas') + '.' : '')); });
+  }
+  function jCfg(f) { return function (t) { return Jogo.mudaCfg(t, f(Jogo.cfg(t))); }; }
+  function jPoe(l, n) { var tem = l.some(function (x) { return x.id === n.id; }); return tem ? l.map(function (x) { return x.id === n.id ? n : x; }) : l.concat([n]); }
+  function jSem(l, id) { return l.filter(function (x) { return x.id !== id; }); }
+  function jLanca(papel, id) {
+    var c = jCoisa(id), q = n('dj.valor', c && c.valor), d = $('dj_dia').value; if (!c) return; if (!q) return toast('Escreva o valor.', true); if (!N.isoValido(d) || d > hoje()) return toast('Escolha um dia até hoje.', true);
+    return jGrava(Jogo.lance(papel, c, q, d, v('dj.nota').trim()), papel === 'evitei' ? rs(q) + ' não saíram.' : 'Anotado. Amanhã tem outra chance.');
+  }
+  function jArq(inp) { var f = inp.files && inp.files[0], m = E.modal; if (!f || !m || m.tipo !== 'jFoto') return; Jogo.abreFoto(f, function (er, x) { if (E.modal !== m) return; m.erro = er; if (x) m.f = x; des(); }); }
+  function jRefaz(f) { var m = E.modal, x = m && m.f; if (!x) return; f(x); x.o = null; des(); }
   var A = {
+    jLance: function (id) { abre('jLance', { id: id }, 'dj.'); }, guardaNao: function (id) { return jLanca('evitei', id); }, jGastei: function (id) { return jLanca('gastei', id); },
+    jSepara: function () { abre('jSepara', {}, 'dj.'); },
+    guardaSep: function () { var q = n('dj.sep', jR().separar), l = q ? Jogo.separar(T(), q, hoje()) : null, k; if (!l) return toast('Escreva o valor.', true); k = l[0].valor; return jGrava([l[0], Dados.com(l[1].id, function (m) { return { guardado: Math.round(((+m.guardado || 0) + k) * 100) / 100 }; })], rs(k) + ' guardados.'); },
+    jApaga: function (id) { abre('jApaga', { id: id }); }, jApagou: function (id) { fecha(); return grava([function (t) { return Jogo.aoApagar(t, id); }, function (t) { var x = t[id]; return x ? { id: id, tipo: x.tipo, criado: x.criado, apagado: 1 } : null; }], 'Apagado.'); },
+    jMais: function () { E.jMax = (E.jMax || 10) + 30; des(); }, jTroca: function (id) { return grava(jCfg(function () { return { meta: id }; })); },
+    jCoisas: function () { abre('jCoisas', {}); }, jCoisa: function (id) { abre('jCoisa', { id: id }, 'dj.'); },
+    guardaCoisa: function (id) { var c = jCoisa(id) || {}, t = v('dj.t', c.t).trim(), x = { id: id || N.novoId('c'), t: t, valor: n('dj.cv', c.valor), ic: v('dj.ic', c.ic || 'outro') }; if (!t) return toast('Escreva o que é.', true); return grava(jCfg(function (o) { return { coisas: jPoe(o.coisas, x) }; }), 'Lista guardada.', function () { fecha(); limpa('dj.'); }); },
+    jCoisaTira: function (id) { fecha(); return grava(jCfg(function (o) { return { coisas: jSem(o.coisas, id) }; }), 'Tirado da lista.'); },
+    jAssin: function (id) { abre('jAssin', { id: id }, 'dj.'); },
+    guardaAssin: function (id) {
+      var a = jAssin(id) || { fica: 1 }, t = v('dj.at', a.t).trim(), q = n('dj.av', a.valor), f = v('dj.af', a.fica ? '1' : '0') === '1' ? 1 : 0, d = $('dj_ad').value, x; if (!t || !q) return toast('Escreva o nome e o valor.', true); if (!f && (!N.isoValido(d) || d > hoje())) return toast('Escolha o mês em que cancelou.', true);
+      x = { id: id || N.novoId('a'), t: t, valor: q, fica: f }; if (!f) x.desde = d.slice(0, 7); return jGrava(jCfg(function (o) { return { assin: jPoe(o.assin, x) }; }), 'Assinatura guardada.');
+    },
+    jAssinTira: function (id) { fecha(); return grava(jCfg(function (o) { return { assin: jSem(o.assin, id) }; }), 'Apagada.'); },
+    jFoto: function () { abre('jFoto', {}); }, jFotoForca: function (x) { jRefaz(function (f) { f.forca = Math.max(1, Math.min(5, f.forca + +x)); f.corta = 1; }); }, jFotoSem: function () { jRefaz(function (f) { f.corta = f.corta ? 0 : 1; }); }, jFotoVolta: function () { jRefaz(function (f) { f.toques.pop(); }); },
+    jFotoToca: function (x, el, ev) { var b = el.getBoundingClientRect(); if (b.width) jRefaz(function (f) { f.toques.push([(ev.clientX - b.left) / b.width * f.w, (ev.clientY - b.top) / b.height * f.h]); f.corta = 1; }); },
+    jFotoOk: function () { var m = Jogo.meta(T()), o = E.modal && E.modal.f && E.modal.f.o; if (!m || !o || !o.img) return; return grava({ id: 'foto-' + m.id, tipo: 'cfg', img: o.img, casas: o.casas }, 'Foto guardada. Ela vai para o Drive com os seus dados.', fecha); },
+    jFotoTira: function () { abre('jFotoTira', {}); }, jFotoTirou: function () { var m = Jogo.meta(T()); fecha(); return m && Dados.apagar('foto-' + m.id).then(function () { Nuvem.mudou(); des(); toast('Foto tirada.'); }); },
     ir: function (x) { E.tela = x; E.modal = null; des(); $('tela').scrollTop = 0; }, fecha: function () { fecha(); des(); }, perfil: function (x) { E.man = x; des(); }, filtro: function (x) { E.filtro = x; des(); }, aba: function (x) { E.aba = x; des(); }, vista: function (x) { E.vista = x; des(); }, dia: function (x) { E.dia = x; des(); }, diaHoje: function () { E.dia = hoje(); des(); },
     mes: function (x) { var d = N.data(E.dia); E.dia = N.iso(new Date(d.getFullYear(), d.getMonth() + +x, 1)); des(); },
     feito: function (id) { return grava(Dados.com(id, function (t) { return t.feito ? { feito: 0, feitoEm: 0 } : { feito: 1, feitoEm: Date.now() }; })); },
@@ -579,7 +652,7 @@ var App = (function () {
     levar: function () { var t = v('lev.t').trim(); if (!t) return toast('Escreva o item.', true); return grava(Dados.com(E.viagem, function (x) { return { levar: (x.levar || []).concat([[t, 0]]) }; }), '', function () { limpa('lev.'); }); }, levou: function (k) { return muda(E.viagem, function (x) { return { levar: x.levar.map(function (i, j) { return j === +k ? [i[0], i[1] ? 0 : 1] : i; }) }; }); }, tiraLevar: function (k) { return muda(E.viagem, function (x) { return { levar: x.levar.filter(function (i, j) { return j !== +k; }) }; }); },
 
     mandaPed: function () { var t = v('ped.t').trim(); if (!t) return toast('Escreva o pedido.', true); return grava(pedido('livre', '', t), recado(), function () { limpa('ped.'); }).then(function (r) { if (r) filaGemini(); }); }, gemini: function (id) { perguntaGemini(id); }, viObj: function (id) { return muda('gem-' + id, { visto: 1 }); }, copiaMgt: function () { copia(MGT, 'Modelo copiado. Cole na ação Texto do atalho.'); }, copiaResp: function (id) { copia(Dados.pega(id).resposta || rapida(id).resposta, 'Resposta copiada.'); },
-    pedeApagar: function (id) { abre('apagar', { id: id }); }, apaga: function (id) { fecha(); return Dados.apagar(id).then(function () { if (rapida(id)) return Dados.apagar('gem-' + id); }).then(function () { Nuvem.mudou(); des(); toast('Apagado.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
+    pedeApagar: function (id) { abre('apagar', { id: id }); }, apaga: function (id) { fecha(); return Dados.apagar(id).then(function () { if (rapida(id)) return Dados.apagar('gem-' + id); if (Dados.pega('foto-' + id)) return Dados.apagar('foto-' + id); }).then(function () { Nuvem.mudou(); des(); toast('Apagado.'); }, function () { toast('Não consegui gravar neste aparelho.', true); }); },
 
     conectar: function () { Nuvem.conectar(function (er) { des(); toast(er || (/^(salvo|ligado)$/.test(Nuvem.estado().k) ? 'Google Drive ligado.' : frase(Nuvem.estado())), !!er); }); }, sinc: function () { if (Nuvem.estado().k === 'renovar') return A.conectar(); return Nuvem.sincronizar().then(function () { toast(frase(Nuvem.estado())); }); },
     atualiza: atualiza, trocaConta: function () { abre('conta', {}); }, desligaConta: function () { fecha(); return Nuvem.desligar().then(Agenda.limpar).then(function () { des(); toast('Agora toque em Ligar o Google Drive e escolha a conta.'); }); },
@@ -658,15 +731,15 @@ var App = (function () {
   }
   function contaGoo() { var d = Agenda.dados(), er = (Agenda.quer('a') && d.erroA) || (Agenda.quer('g') && d.erroG); des(); toast(er || 'Google atualizado: ' + [Agenda.quer('a') ? pl(d.ev.length, 'compromisso', 'compromissos') : '', Agenda.quer('g') ? pl(Agenda.emails().length, 'conversa do Gmail', 'conversas do Gmail') : ''].filter(Boolean).join(' e ') + '.', !!er); }
   async function toque(ev) {
-    var b = ev.target.closest && ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'fundo' && E.modal && !Object.keys(R).some(function (k) { return /^(nt|ev|au|pr|tr|mt|sd|me|gu|vi|ct|ca|la|cm|mn)\./.test(k); })) A.fecha(); return; }
+    var b = ev.target.closest && ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'fundo' && E.modal && !Object.keys(R).some(function (k) { return /^(nt|ev|au|pr|tr|mt|sd|me|gu|vi|ct|ca|la|cm|mn|dj)\./.test(k); })) A.fecha(); return; }
     if (b.ocupado) return; b.ocupado = true; religa(b.getAttribute('data-a'));   // dois toques seguidos não gravam duas vezes
-    try { await A[b.getAttribute('data-a')](b.getAttribute('data-v') || '', b); lembrar(); } catch (x) { if (window.console) console.error(x); toast('Algo falhou. O que já estava guardado continua guardado.', true); } finally { b.ocupado = false; }
+    try { await A[b.getAttribute('data-a')](b.getAttribute('data-v') || '', b, ev); lembrar(); } catch (x) { if (window.console) console.error(x); toast('Algo falhou. O que já estava guardado continua guardado.', true); } finally { b.ocupado = false; }
   }
   return {
     acoes: A, E: E, des: des, temNova: function () { novaV = true; desSuave(); toast('Tem versão nova do app. Abra o Menu e toque em Atualizar.'); },
     iniciar: async function () {
       E.dia = hoje(); document.addEventListener('click', toque); window.addEventListener('resize', altura); document.addEventListener('input', digitou);
-      document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (t.getAttribute && t.getAttribute('data-m') === 'sauArq') sauArq(t); else if (t.getAttribute && t.getAttribute('data-m') === 'cor') { var c = Visual.arruma(T().tema).c; c[+t.getAttribute('data-v')] = t.value.toUpperCase(); poeTema({ c: c }); } else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
+      document.addEventListener('change', function (ev) { digitou(ev); var t = ev.target; if (t.getAttribute && t.getAttribute('data-m') === 'sobe') sobeArq(t.getAttribute('data-v'), t); else if (t.getAttribute && t.getAttribute('data-m') === 'sauArq') sauArq(t); else if (t.getAttribute && t.getAttribute('data-m') === 'jFoto') jArq(t); else if (t.getAttribute && t.getAttribute('data-m') === 'cor') { var c = Visual.arruma(T().tema).c; c[+t.getAttribute('data-v')] = t.value.toUpperCase(); poeTema({ c: c }); } else if (/^ab\./.test(t.getAttribute && t.getAttribute('data-r') || '')) guardaAberta(); });
       document.addEventListener('focusout', function () { setTimeout(function () { if (atrasado && !digitando()) des(); }, 300); }); document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && E.modal) A.fecha(); });
       try { await Dados.iniciar(); Object.assign(R, await Banco.ler('rasc')); } catch (x) { $('tela').innerHTML = '<div class="dentro">' + cx('Não consegui abrir a memória do app', '<p>Saia da navegação privada, confira o espaço livre e abra de novo.</p>') + '</div>'; return; }
       var ios = /iPhone|iPad|iPod/.test(navigator.userAgent), app = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);

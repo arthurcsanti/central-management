@@ -82,7 +82,8 @@ var App = (function () {
     return '<div class="tf a-' + e(t.area) + (t.feito ? ' f' : '') + '"><button type="button" class="ck" role="checkbox" aria-checked="' + !!t.feito + '" aria-label="Concluir: ' + e(t.t) + '" data-a="feito" data-v="' + e(t.id) + '"></button><button type="button" class="t" data-a="tarefa" data-v="' + e(t.id) + '">' + e(t.t) + '</button><div class="s"><span class="pt"></span>' + (t.hora ? '<span>' + e(t.hora) + '</span>' : '') + '<span>' + hm(t.min) + '</span>' + (m ? '<span>' + e(m.nome) + '</span>' : '') + (t.org ? '<span>' + e(t.org) + '</span>' : '') + (t.vence && t.vence !== t.dia ? '<span class="sel avi">entrega ' + brs(t.vence) + '</span>' : '') + (t.espera ? '<span class="sel">em espera</span>' : '') + '</div>' + (t.feito ? '' : bt('adia', 'Outro dia', t.id, 'm b')) + '</div>';
   }
   function linhas(l, vaz) { return l.length ? l.map(linha).join('') : vazio(vaz); }
-  function bloco(a, dia) { var l = N.doDia(T(), dia, a), f = l.filter(function (t) { return t.feito; }).length; return cx('<span class="pt"></span> ' + N.AREAS[a] + ' <span class="mudo">' + f + ' de ' + l.length + '</span>', linhas(l, 'Nada marcado.'), 'a-' + a); }
+  // ev = é a agenda da hora: leva o nome e os eventos do dia
+  function bloco(a, dia, ev) { var l = N.doDia(T(), dia, a), f = l.filter(function (t) { return t.feito; }).length; return cx('<span class="pt"></span> ' + (ev ? 'Agenda: ' : '') + N.AREAS[a] + ' <span class="mudo">' + f + ' de ' + l.length + '</span>', (ev || []).map(linhaEv).join('') + linhas(l, ev && ev.length ? 'Sem tarefas.' : 'Nada marcado.'), 'a-' + a); }
   function perfil() { return E.man || N.perfil(N.cfg(T()), hoje(), min()); }
   function faixa(c, p) {
     var h = hoje(); if (N.fds(h)) return '<div class="dia"><div class="a-pess on" style="width:100%">Fim de semana: pessoal, com os três painéis</div></div>';
@@ -133,22 +134,26 @@ var App = (function () {
   }
   function aulaHoje() { var g = daGrade(hoje()); return g.length ? cx('Aula de hoje: ' + g.map(function (m) { return e(m.nome); }).join(', '), '<div class="linha">' + bt('colar', 'Colar transcrição', '', 'p') + bt('aulaFotos', 'Fotos do quadro') + '</div>', 'a-acad') : ''; }
   var V = {};
+  // os da área primeiro; cenário do mercado só no profissional (na Agenda aparece sempre)
+  function evHoje(dia, p) { var l = eventos(dia).filter(function (x) { return x.tipo !== 'cen' || p === 'prof'; }); function da(x) { return (x.area || 'pess') === p; } return l.filter(da).concat(l.filter(function (x) { return !da(x); })); }
+  // caixas que só mandam números: quem escreve é o computador
+  function cxNumeros(id, nome, cl, vaz) {
+    var r = Dados.pega(id), em = r && String(r.em || ''), ok = function (n) { return typeof n === 'number' && isFinite(n) && n >= 0; }; if (!r || !ok(r.total)) return cx(nome, vazio(vaz), cl);
+    return cx(nome, kv('Na caixa de entrada', pl(Math.floor(r.total), 'e-mail', 'e-mails')) + (ok(r.naoLidos) ? kv('Sem ler', pl(Math.floor(r.naoLidos), 'não lido', 'não lidos')) : '') + (N.isoValido(em.slice(0, 10)) ? '<p class="mudo topo">Contado em ' + br(em.slice(0, 10)) + (/T\d\d:\d\d/.test(em) ? ' às ' + em.slice(11, 16) : '') + '.</p>' : ''), cl);
+  }
   V.hoje = function () {
-    var h = hoje(), c = N.cfg(T()), auto = N.perfil(c, h, min()), p = perfil(), w = N.fds(h), at = N.atrasadas(T(), h), ev = eventos(h), falta = N.doDia(T(), h).filter(function (t) { return !t.feito && !t.espera; }).length, fin = N.doDia(T(), h, 'fin').length;
+    var h = hoje(), c = N.cfg(T()), auto = N.perfil(c, h, min()), w = N.fds(h), p = w ? 'pess' : perfil(), at = N.atrasadas(T(), h), ev = evHoje(h, p), falta = N.doDia(T(), h).filter(function (t) { return !t.feito && !t.espera; }).length, fin = N.doDia(T(), h, 'fin').length;
     var o = cab(SEMN[N.data(h).getDay()] + ', ' + br(h), pl(falta, 'pendência', 'pendências') + ' para hoje') + faixa(c, auto);
     if (!w) o += seg('perfil', [['', 'Automático']].concat(['prof', 'pess', 'acad'].map(function (x) { return [x, N.AREAS[x]]; })), E.man);
     var dg = discordou(); if (dg.length) o += cx('O Gemini respondeu diferente do Claude', '<p>' + (dg.length === 1 ? 'Em um pedido, vale' : 'Em ' + dg.length + ' pedidos, vale') + ' a resposta do Claude. Veja o ponto da diferença.</p>' + bt('ir', 'Ver', 'chat', 'p'), 'aviso');
-    if (at.length) o += cx('Ficaram para trás <span class="mudo">' + at.length + '</span>', at.sort(porDia).map(linha).join('') + bt('trazer', 'Trazer todas para hoje', '', 'm'), 'aviso');
-    if (ev.length) o += cx('Neste dia', ev.map(linhaEv).join(''));
-    var gm = cxEmail();
+    // igual ao computador (app\dia.js): primeiro a agenda da área da hora, depois as caixas dela, o que ficou para trás e as outras áreas
+    var tras = at.length ? cx('Ficaram para trás <span class="mudo">' + at.length + '</span>', at.sort(porDia).map(linha).join('') + bt('trazer', 'Trazer todas para hoje', '', 'm'), 'aviso') : '', caixas = (p === 'prof' ? cxNumeros('correio-trab', 'Caixa do trabalho', 'a-prof', 'A contagem do Outlook ainda não está ligada.') : p === 'acad' ? cxNumeros('correio-acad', 'Caixa da universidade', 'a-acad', 'A conta da universidade ainda não está ligada.') : '') + cxEmail();
     if (w) {
       var s = N.carga(T(), h), lim = +c.limiteFds || 480;
-      o += cx('', kv('<b>Tempo marcado hoje</b>', hm(s) + ' de ' + hm(lim)) + '<div class="prog"><i style="width:' + Math.min(100, s / lim * 100) + '%"></i></div>' + (s > lim ? '<p class="sel err largo">Passou ' + hm(s - lim) + '. Escolha o que vai para outro dia.</p>' : ''));
-      o += '<div class="g3">' + ['pess', 'acad', 'prof'].map(function (x) { return bloco(x, h); }).join('') + (fin ? bloco('fin', h) : '') + '</div>';
-    } else {
-      o += '<div class="g2"><div class="pilha">' + bloco(p, h) + (p === 'acad' ? aulaHoje() : '') + '</div><div class="pilha">' + ['prof', 'pess', 'acad'].filter(function (x) { return x !== p; }).map(function (x) { return bloco(x, h); }).join('') + (fin ? bloco('fin', h) : '') + '</div></div>';
+      o += cx('Agenda de hoje', ev.map(linhaEv).join('') + kv('<b>Tempo marcado hoje</b>', hm(s) + ' de ' + hm(lim)) + '<div class="prog"><i style="width:' + Math.min(100, s / lim * 100) + '%"></i></div>' + (s > lim ? '<p class="sel err largo">Passou ' + hm(s - lim) + '. Escolha o que vai para outro dia.</p>' : ''));
+      return o + '<div class="g3" style="margin-bottom:14px">' + ['pess', 'acad', 'prof'].map(function (x) { return bloco(x, h); }).join('') + (fin ? bloco('fin', h) : '') + '</div>' + caixas + tras;
     }
-    return o + gm;
+    return o + bloco(p, h, ev) + (p === 'acad' ? aulaHoje() : '') + caixas + tras + '<div class="g2">' + ['prof', 'pess', 'acad'].filter(function (x) { return x !== p; }).map(function (x) { return bloco(x, h); }).join('') + (fin ? bloco('fin', h) : '') + '</div>';
   };
 
   // ---------- agenda ----------

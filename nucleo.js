@@ -2,7 +2,7 @@
 // Regra dos dados em FORMATO-DADOS.md. Mudou aqui = rodar celular\montar.py e os testes.
 var Nucleo = (function () {
   var FORMATO = 1;
-  var TIPOS = ['tarefa', 'evento', 'materia', 'aula', 'prova', 'questao', 'simulado', 'trabalho', 'meta', 'gasto', 'conta', 'saude', 'refeicao', 'viagem', 'arquivo', 'pedido', 'poupa', 'cfg'];
+  var TIPOS = ['tarefa', 'evento', 'materia', 'aula', 'prova', 'questao', 'simulado', 'trabalho', 'meta', 'gasto', 'conta', 'saude', 'refeicao', 'viagem', 'arquivo', 'pedido', 'poupa', 'cfg', 'assunto'];
   var AREAS = { prof: 'Profissional', pess: 'Pessoal', acad: 'Acadêmico', fin: 'Financeiro' };
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function iso(d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
@@ -75,6 +75,51 @@ var Nucleo = (function () {
     return o;
   }
 
+  // ---------- matéria: assuntos, capítulos, questões e provas ----------
+  function assuntosDe(todos, mat) { return lista(todos, 'assunto', function (a) { return a.materia === mat; }).sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0) || a.criado - b.criado; }); }
+  // o painel da matéria; vale a última resposta de cada questão, e em branco conta como não feita
+  // situação do assunto: falta (nada feito), melhorar (menos de 70% ou errado na prova), ok, andamento
+  function painel(todos, mat) {
+    var ult = {}, quando = {}, o = { itens: [], n: 0, certas: 0, erradas: 0, caps: 0, lidos: 0, faltam: [], errei: [], provas: [], media: null }, grupo = {}, i, j, q, s, v, nt, g, notas = [];
+    var ass = assuntosDe(todos, mat), sims = lista(todos, 'simulado', function (x) { return !!x.fim; }).sort(function (a, b) { return a.fim - b.fim; });
+    for (i = 0; i < sims.length; i++) for (j = 0; j < (sims[i].questoes || []).length; j++) {
+      s = sims[i]; q = todos[s.questoes[j]]; if (!q || q.apagado || q.materia !== mat) continue;
+      v = (s.resp || {})[q.id];
+      if (q.a) { if (typeof v !== 'number') continue; ult[q.id] = v === q.c; } else { nt = (s.notas || {})[q.id]; if (!nt || !v) continue; ult[q.id] = nt.nota >= 7; }
+      quando[q.id] = s.fim;
+    }
+    function novo(a) { var c = a.caps || [], l = 0, k; for (k = 0; k < c.length; k++) if ((a.lidos || {})[c[k].id]) l++; return { id: a.id, t: a.t, r: a.r, caps: c.length, lidos: l, n: 0, certas: 0, erradas: 0, ult: 0, faltam: [], errei: [] }; }
+    for (i = 0; i < ass.length; i++) { g = grupo[ass[i].id] = novo(ass[i]); o.itens.push(g); o.caps += g.caps; o.lidos += g.lidos; }
+    var qs = lista(todos, 'questao', function (x) { return x.materia === mat; }), solto = null;
+    for (i = 0; i < qs.length; i++) {
+      q = qs[i]; g = grupo[q.ass]; if (!g) { if (!solto) solto = novo({ id: '', t: 'Outras questões' }); g = solto; }
+      g.n++; if (ult[q.id] === undefined) g.faltam.push(q.id); else { g.ult = Math.max(g.ult, quando[q.id]); if (ult[q.id]) g.certas++; else { g.erradas++; g.errei.push(q.id); } }
+    }
+    if (solto) o.itens.push(solto);
+    o.provas = lista(todos, 'prova', function (p) { return p.materia === mat; }).sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)); });
+    for (i = 0; i < o.provas.length; i++) if (typeof o.provas[i].nota === 'number') notas.push(o.provas[i].nota);
+    if (notas.length) { v = 0; for (i = 0; i < notas.length; i++) v += notas[i]; o.media = Math.round(v / notas.length * 10) / 10; }
+    var prontos = 0;
+    for (i = 0; i < o.itens.length; i++) {
+      g = o.itens[i]; g.feitas = g.certas + g.erradas; g.pct = g.feitas ? Math.round(g.certas / g.feitas * 100) : null; g.prova = '';
+      for (j = 0; j < o.provas.length && !g.prova && g.id; j++) { s = o.provas[j]; v = (s.errados || []).indexOf(g.id) >= 0 ? 'errado' : (s.certos || []).indexOf(g.id) >= 0 ? 'certo' : ''; if (v) { g.prova = v; g.provaDia = s.dia; } }
+      // errou na prova, mas estudou depois dela: vale o que fez por último
+      v = g.prova === 'errado' && !(g.ult && iso(new Date(g.ult)) > g.provaDia);
+      g.sit = v || (g.feitas && g.pct < 70) ? 'melhorar' : (g.n && g.feitas === g.n) || (g.prova === 'certo') ? 'ok' : g.feitas || g.lidos || g.prova ? 'andamento' : 'falta';
+      if (g.id && g.sit === 'ok') prontos++;
+      o.n += g.n; o.certas += g.certas; o.erradas += g.erradas; o.faltam = o.faltam.concat(g.faltam); o.errei = o.errei.concat(g.errei);
+    }
+    o.feitas = o.certas + o.erradas; o.pct = o.feitas ? Math.round(o.certas / o.feitas * 100) : null; o.prontos = prontos; o.pronta = ass.length > 0 && prontos === ass.length;
+    return o;
+  }
+  var SITS = { ok: ['Tudo certo', 'ok'], melhorar: ['Precisa melhorar', 'err'], andamento: ['Em andamento', 'avi'], falta: ['Não feito', ''] };
+  // no Drive: Academico/<matéria>/<categoria>
+  var CATS = [['Aulas', ['aula', 'revisao']], ['Livros e artigos', ['livro', 'artigo']], ['Atividades', ['atividade', 'gabarito', 'planilha']], ['Provas', ['prova']], ['Trabalhos', ['trabalho']], ['Áudios e vídeos', ['audio', 'video']], ['Plano e apoio', ['plano', 'apoio']]];
+  function pastaMat(nome, cat) { return 'Academico/' + (String(nome || '').replace(/\(conclu[íi]da\)/ig, ' ').replace(/[\\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\.{2,}/g, '.').replace(/\s+/g, ' ').replace(/[. ]+$/, '').replace(/^\s+/, '') || 'Materia') + (cat ? '/' + cat : ''); }
+  // categoria do arquivo: a pasta manda; sem ela, o tipo
+  function catArq(a) { var p = String(a.pasta || '').split('/')[2], i; for (i = 0; i < CATS.length; i++) if (CATS[i][0] === p || (!p && CATS[i][1].indexOf(a.tp) >= 0)) return CATS[i][0]; return p && !isoValido(p) ? p : 'Aulas'; }
+  function arqsMat(todos, m) { var raiz = pastaMat(m.nome) + '/'; return lista(todos, 'arquivo', function (a) { return a.materia ? a.materia === m.id : (a.pasta + '/').indexOf(raiz) === 0; }).sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome)); }); }
+
   // ---------- saúde: texto que o Atalho do iPhone copia ----------
   // uma linha por dado: MGT1 / data=2027-02-22 / sono=410 / passos=7420 / exercicio=52 / bpm=62 (sono e exercício em minutos)
   function lerSaude(t) {
@@ -97,6 +142,6 @@ var Nucleo = (function () {
     if (f.preco > f.limite || (falta && !(f.volta > 0))) meses = -1; else if (falta) meses = Math.ceil(falta / f.volta);
     return { livre: livre, parcela: parcela, sobra: sobra, meses: meses, cabe: parcela <= sobra };
   }
-  return { FORMATO: FORMATO, TIPOS: TIPOS, AREAS: AREAS, CFG: CFG, iso: iso, data: data, somaDias: somaDias, isoValido: isoValido, fds: fds, minutos: minutos, novoId: novoId, vazio: vazio, valido: valido, juntar: juntar, guardar: guardar, apagar: apagar, lista: lista, cfg: cfg, perfil: perfil, doDia: doDia, carga: carga, sugerirDia: sugerirDia, atrasadas: atrasadas, textoCorrecao: textoCorrecao, lerCorrecao: lerCorrecao, lerSaude: lerSaude, compra: compra };
+  return { FORMATO: FORMATO, TIPOS: TIPOS, AREAS: AREAS, CFG: CFG, iso: iso, data: data, somaDias: somaDias, isoValido: isoValido, fds: fds, minutos: minutos, novoId: novoId, vazio: vazio, valido: valido, juntar: juntar, guardar: guardar, apagar: apagar, lista: lista, cfg: cfg, perfil: perfil, doDia: doDia, carga: carga, sugerirDia: sugerirDia, atrasadas: atrasadas, textoCorrecao: textoCorrecao, lerCorrecao: lerCorrecao, lerSaude: lerSaude, compra: compra, assuntosDe: assuntosDe, painel: painel, SITS: SITS, CATS: CATS, pastaMat: pastaMat, catArq: catArq, arqsMat: arqsMat };
 })();
 if (typeof module !== 'undefined') module.exports = Nucleo;

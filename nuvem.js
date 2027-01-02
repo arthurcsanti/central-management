@@ -99,10 +99,12 @@ var Nuvem = (function () {
     if (m.conta && m.conta !== c) { larga(); throw erro('conta'); }
     if (!m.conta || (u.user.emailAddress && m.email !== u.user.emailAddress)) await Dados.ajustar({ conta: c, email: u.user.emailAddress || '' });   // email: só neste aparelho, para o Google abrir direto na conta certa
   }
+  var wid = null;   // o arquivo dos widgets, como está no Drive
   async function baixar(dados) {
     var l = await listar(aspas(dados) + ' in parents and trashed=false', 'id,name,md5Checksum'), meta = Dados.meta(), n = Object.assign({}, Dados.outros()), mudou = false, ruim = false, i, x, a;
+    wid = l.filter(function (y) { return y.name === '_widgets.json'; })[0] || null;
     for (i = 0; i < l.length; i++) {
-      x = l[i]; if (x.id === meta.meuId || !/\.json$/.test(x.name) || (n[x.id] && n[x.id].md5 === x.md5Checksum)) continue;
+      x = l[i]; if (x.id === meta.meuId || x.name.charAt(0) === '_' || !/\.json$/.test(x.name) || (n[x.id] && n[x.id].md5 === x.md5Checksum)) continue;
       a = await api(API + 'files/' + x.id + '?alt=media').then(function (r) { return r.text(); }).catch(function (e) { throw e.tipo ? e : erro('rede'); });
       try { a = JSON.parse(a.replace(/^\ufeff/, '')); } catch (e) { a = null; }
       // arquivo estragado ou pela metade: fica com a cópia anterior e tenta de novo na próxima
@@ -135,11 +137,22 @@ var Nuvem = (function () {
     await mandar(id, criar, { name: m.ap + '.json', parents: [dados], mimeType: 'application/json' }, b, 'application/json');
     await Dados.ajustar({ enviado: f.rev, salvoEm: agora() });
   }
+  // o arquivo pequeno que os widgets leem; só sobe quando mudou. Se falhar, a próxima volta tenta de novo: os dados já estão salvos
+  async function subirWidgets(dados) {
+    try {
+      var t = Nucleo.paraWidgets(Dados.todos(), Nucleo.iso(new Date())), h = 5381, i, m = Dados.meta(), id = wid && wid.id; for (i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0;
+      h = h + '.' + t.length;
+      if (id && m.widH === h && (!m.widM || m.widM === wid.md5Checksum)) { if (!m.widM) await Dados.ajustar({ widM: wid.md5Checksum }); return; }
+      if (!id) id = await novoId();
+      await mandar(id, !wid, { name: '_widgets.json', parents: [dados], mimeType: 'application/json' }, new TextEncoder().encode(t).buffer, 'application/json');
+      await Dados.ajustar({ widH: h, widM: '' });
+    } catch (e) { }
+  }
   async function volta() {
     await conferirConta();
     var dados = await pasta('Dados', await pasta('Central Management', '', 'raiz'), 'dados'), la = await baixar(dados);
     if (Dados.velho()) throw erro('versao');
-    await subirArquivos(); await subirMeu(dados, la);
+    await subirArquivos(); await subirMeu(dados, la); await subirWidgets(dados);
   }
   function sincronizar() {
     if (rodando) { denovo = true; return rodando; }

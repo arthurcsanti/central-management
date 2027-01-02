@@ -46,13 +46,32 @@ var Nucleo = (function () {
     var c = x && (x.materia || (/^ev-(?:mat|prazo)-(\d+)/.exec(x.id || '') || [])[1]), m = c && (todos[c] || todos['mat-' + c]);
     return !!(m && !m.apagado && m.concluida);
   }
-  function visiveis(todos, tipo, filtro) { return lista(todos, tipo, function (x) { return (!filtro || filtro(x)) && !daConcluida(todos, x); }); }
+  // ---------- perfil de uso ----------
+  // registro 'perfil' (tipo cfg): usa = { prof, acad, fin, sau, via, jogo, next }, 1 ou 0. Sem o registro, tudo ligado. Desligar só esconde: nada é apagado
+  var PARTES = [['prof', 'Trabalho', 'Tarefas e agenda do trabalho'], ['acad', 'Estudos', 'Matérias, aulas, provas e trabalhos'], ['fin', 'Financeiro', 'Contas, gastos e compras'], ['sau', 'Saúde', 'Sono, passos, treinos e refeições'], ['via', 'Viagens', 'Viagens e férias'], ['jogo', 'Desafio', 'Economizar para comprar um produto'], ['next', 'Centrais do trabalho', 'Estebordo, Container, Cenário e ponto. Só para quem usa essas Centrais no computador']];
+  var PARTE_DE = { materia: 'acad', aula: 'acad', prova: 'acad', questao: 'acad', simulado: 'acad', trabalho: 'acad', assunto: 'acad', conta: 'fin', gasto: 'fin', saude: 'sau', refeicao: 'sau', viagem: 'via', poupa: 'jogo' };
+  function usa(todos, k) { var p = todos.perfil, u = p && !p.apagado && p.usa || {}; return u[k] !== 0 && (k !== 'next' || u.prof !== 0); }
+  // as áreas ligadas, na ordem do dia; a pessoal existe sempre
+  function areas(todos, semFin) { var o = [], l = ['prof', 'pess', 'acad', 'fin'], i; for (i = 0; i < l.length; i++) if (usa(todos, l[i]) && !(semFin && l[i] === 'fin')) o.push(l[i]); return o; }
+  function opAreas(todos, antes) { var l = areas(todos), o = antes || [], i; for (i = 0; i < l.length; i++) o.push([l[i], AREAS[l[i]]]); return o; }
+  // marcados = { prof: 1 }: todas as partes saem com 1 ou 0
+  function novoPerfil(todos, marcados) { var a = todos.perfil, r = {}, u = {}, k, i; if (a && !a.apagado) for (k in a) if (a.hasOwnProperty(k)) r[k] = a[k]; for (i = 0; i < PARTES.length; i++) { k = PARTES[i][0]; u[k] = marcados[k] ? 1 : 0; } if (!u.prof) u.next = 0; r.id = 'perfil'; r.tipo = 'cfg'; r.usa = u; return r; }
+  // pessoa nova: sem perfil e sem nada guardado
+  function novato(todos) { var k, x; if (todos.perfil && !todos.perfil.apagado) return false; for (k in todos) if (todos.hasOwnProperty(k)) { x = todos[k]; if (x.tipo !== 'cfg' && !x.apagado) return false; } return true; }
+  function visiveis(todos, tipo, filtro) { return lista(todos, tipo, function (x) { return (!filtro || filtro(x)) && usa(todos, PARTE_DE[x.tipo]) && usa(todos, x.area) && !daConcluida(todos, x); }); }
 
   // ---------- dia a dia ----------
   var CFG = { id: 'cfg', tipo: 'cfg', profDe: '07:00', profAte: '17:00', pessAte: '19:00', acadAte: '22:00', limiteFds: 480, tercaContainer: 1 };
   function cfg(todos) { var c = {}, k, s = todos.cfg || {}; for (k in CFG) c[k] = CFG[k]; for (k in s) c[k] = s[k]; return c; }
   // antes das 7h já é profissional (o dia que vai começar); depois das 22h é pessoal
-  function perfil(c, i, min) { if (fds(i)) return 'pess'; if (min < minutos(c.profAte)) return 'prof'; if (min < minutos(c.pessAte)) return 'pess'; return min < minutos(c.acadAte) ? 'acad' : 'pess'; }
+  // com todos: a hora de uma área desligada no perfil vira pessoal
+  function perfil(c, i, min, todos) { var r = fds(i) ? 'pess' : min < minutos(c.profAte) ? 'prof' : min < minutos(c.pessAte) ? 'pess' : min < minutos(c.acadAte) ? 'acad' : 'pess'; return todos && !usa(todos, r) ? 'pess' : r; }
+  // as faixas do dia, [de, até, área]; vizinhas iguais viram uma só
+  function faixas(c, todos) {
+    var l = [[minutos(c.profDe), minutos(c.profAte), 'prof'], [minutos(c.profAte), minutos(c.pessAte), 'pess'], [minutos(c.pessAte), minutos(c.acadAte), 'acad']], o = [], i, a;
+    for (i = 0; i < 3; i++) { a = usa(todos, l[i][2]) ? l[i][2] : 'pess'; if (o.length && o[o.length - 1][2] === a) o[o.length - 1][1] = l[i][1]; else o.push([l[i][0], l[i][1], a]); }
+    return o;
+  }
   function doDia(todos, i, area) { return visiveis(todos, 'tarefa', function (t) { return t.dia === i && (!area || t.area === area); }).sort(function (a, b) { return (a.hora || '99').localeCompare(b.hora || '99') || a.criado - b.criado; }); }
   function carga(todos, i) { var l = doDia(todos, i), s = 0, k; for (k = 0; k < l.length; k++) if (!l[k].feito && !l[k].espera) s += +l[k].min || 0; return s; }
   // faculdade: o dia mais livre do último fim de semana antes da entrega. Sem fim de semana no meio: hoje
@@ -66,6 +85,37 @@ var Nucleo = (function () {
     return c[0];
   }
   function atrasadas(todos, hoje) { return visiveis(todos, 'tarefa', function (t) { return !t.feito && !t.espera && t.dia < hoje; }); }
+
+  // ---------- arquivo dos widgets ----------
+  // só o que os widgets do iPhone mostram, já sem o que está escondido. Vai para Dados\_widgets.json. Os registros saem sem id, para um app antigo não juntar com os dados
+  var NO_WIDGET = { tarefa: 't area dia vence hora espera', evento: 't area dia ate hora', materia: 'nome dias', prova: 'materia assunto dia', trabalho: 't materia vence estado', conta: 't papel origem dia valor pago diaMes desde apagado', poupa: 'papel dia valor da', meta: 't valor guardado prioridade cartao' };
+  function paraWidgets(todos, hoje) {
+    var de = somaDias(hoje, -130), ate = somaDias(hoje, 210), ids = [], r = {}, k, x, n, c, i, j, tp;
+    function entre(d, a, b) { return isoValido(d) && d >= a && d <= b; }
+    function cabe(x) {
+      if (x.tipo === 'tarefa') return !x.feito && (entre(x.dia, somaDias(hoje, -62), ate) || entre(x.vence, hoje, ate));
+      if (x.tipo === 'evento') return isoValido(x.dia) && x.dia <= ate && (isoValido(x.ate) ? x.ate : x.dia) >= somaDias(hoje, -1);
+      if (x.tipo === 'materia') return !x.concluida && x.dias instanceof Array;
+      if (x.tipo === 'prova') return entre(x.dia, somaDias(hoje, -1), ate);
+      if (x.tipo === 'trabalho') return entre(x.vence, somaDias(hoje, -1), ate);
+      if (x.tipo === 'conta') return !!x.papel || entre(x.dia, de, ate);
+      return true;
+    }
+    for (tp in NO_WIDGET) { c = visiveis(todos, tp, cabe); for (i = 0; i < c.length; i++) ids.push(c[i].id); }
+    // o mês mudado ou apagado de uma conta que se repete: o apagado também conta
+    if (usa(todos, 'fin')) for (k in todos) if (todos.hasOwnProperty(k) && /^cc-.+-\d{4}-\d\d$/.test(k) && k.slice(-7) >= de.substr(0, 7) && k.slice(-7) <= ate.substr(0, 7) && ids.indexOf(k) < 0) ids.push(k);
+    ids.sort();
+    for (i = 0; i < ids.length; i++) {
+      x = todos[ids[i]]; n = { tipo: x.tipo }; c = NO_WIDGET[x.tipo].split(' ');
+      for (j = 0; j < c.length; j++) if (x[c[j]] !== undefined && x[c[j]] !== null && x[c[j]] !== '') n[c[j]] = typeof x[c[j]] === 'string' ? x[c[j]].substr(0, 120) : x[c[j]];
+      if (x.tipo === 'conta' && x.quem) n.quem = 'x';   // só se é de outra pessoa, nunca quem
+      if (x.tipo === 'meta') n.criado = x.criado;
+      r[ids[i]] = n;
+    }
+    r.cfg = { tipo: 'cfg', pessAte: cfg(todos).pessAte };
+    x = todos.jogo; if (x && !x.apagado && usa(todos, 'jogo')) { n = []; for (i = 0; i < (x.assin || []).length; i++) n.push({ fica: x.assin[i].fica ? 1 : 0, desde: x.assin[i].desde, valor: x.assin[i].valor }); r.jogo = { tipo: x.tipo, meta: x.meta, assin: n }; }
+    return JSON.stringify({ formato: FORMATO, widgets: 1, registros: r });
+  }
 
   // ---------- questões ----------
   function textoCorrecao(itens) {
@@ -149,6 +199,6 @@ var Nucleo = (function () {
     if (f.preco > f.limite || (falta && !(f.volta > 0))) meses = -1; else if (falta) meses = Math.ceil(falta / f.volta);
     return { livre: livre, parcela: parcela, sobra: sobra, meses: meses, cabe: parcela <= sobra };
   }
-  return { FORMATO: FORMATO, TIPOS: TIPOS, AREAS: AREAS, CFG: CFG, iso: iso, data: data, somaDias: somaDias, isoValido: isoValido, fds: fds, minutos: minutos, novoId: novoId, vazio: vazio, valido: valido, juntar: juntar, guardar: guardar, apagar: apagar, lista: lista, daConcluida: daConcluida, visiveis: visiveis, cfg: cfg, perfil: perfil, doDia: doDia, carga: carga, sugerirDia: sugerirDia, atrasadas: atrasadas, textoCorrecao: textoCorrecao, lerCorrecao: lerCorrecao, lerSaude: lerSaude, compra: compra, assuntosDe: assuntosDe, painel: painel, SITS: SITS, CATS: CATS, pastaMat: pastaMat, catArq: catArq, arqsMat: arqsMat };
+  return { FORMATO: FORMATO, TIPOS: TIPOS, AREAS: AREAS, CFG: CFG, iso: iso, data: data, somaDias: somaDias, isoValido: isoValido, fds: fds, minutos: minutos, novoId: novoId, vazio: vazio, valido: valido, juntar: juntar, guardar: guardar, apagar: apagar, lista: lista, daConcluida: daConcluida, visiveis: visiveis, PARTES: PARTES, usa: usa, areas: areas, opAreas: opAreas, novoPerfil: novoPerfil, novato: novato, faixas: faixas, paraWidgets: paraWidgets, cfg: cfg, perfil: perfil, doDia: doDia, carga: carga, sugerirDia: sugerirDia, atrasadas: atrasadas, textoCorrecao: textoCorrecao, lerCorrecao: lerCorrecao, lerSaude: lerSaude, compra: compra, assuntosDe: assuntosDe, painel: painel, SITS: SITS, CATS: CATS, pastaMat: pastaMat, catArq: catArq, arqsMat: arqsMat };
 })();
 if (typeof module !== 'undefined') module.exports = Nucleo;

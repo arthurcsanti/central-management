@@ -41,12 +41,19 @@ var Nucleo = (function () {
   function apagar(meu, todos, id, agora) { var a = todos[id]; return a ? guardar(meu, todos, { id: id, tipo: a.tipo, criado: a.criado, apagado: 1 }, agora) : null; }
   function lista(todos, tipo, filtro) { var o = [], k, x; for (k in todos) if (todos.hasOwnProperty(k)) { x = todos[k]; if (!x.apagado && x.tipo === tipo && (!filtro || filtro(x))) o.push(x); } return o; }
 
+  // matéria concluída e tudo que é dela (prova, trabalho, tarefa, aula e os eventos ev-mat-<código> e ev-prazo-<código>): fica guardado, mas fora do dia, do calendário e das listas
+  function daConcluida(todos, x) {
+    var c = x && (x.materia || (/^ev-(?:mat|prazo)-(\d+)/.exec(x.id || '') || [])[1]), m = c && (todos[c] || todos['mat-' + c]);
+    return !!(m && !m.apagado && m.concluida);
+  }
+  function visiveis(todos, tipo, filtro) { return lista(todos, tipo, function (x) { return (!filtro || filtro(x)) && !daConcluida(todos, x); }); }
+
   // ---------- dia a dia ----------
   var CFG = { id: 'cfg', tipo: 'cfg', profDe: '07:00', profAte: '17:00', pessAte: '19:00', acadAte: '22:00', limiteFds: 480, tercaContainer: 1 };
   function cfg(todos) { var c = {}, k, s = todos.cfg || {}; for (k in CFG) c[k] = CFG[k]; for (k in s) c[k] = s[k]; return c; }
   // antes das 7h já é profissional (o dia que vai começar); depois das 22h é pessoal
   function perfil(c, i, min) { if (fds(i)) return 'pess'; if (min < minutos(c.profAte)) return 'prof'; if (min < minutos(c.pessAte)) return 'pess'; return min < minutos(c.acadAte) ? 'acad' : 'pess'; }
-  function doDia(todos, i, area) { return lista(todos, 'tarefa', function (t) { return t.dia === i && (!area || t.area === area); }).sort(function (a, b) { return (a.hora || '99').localeCompare(b.hora || '99') || a.criado - b.criado; }); }
+  function doDia(todos, i, area) { return visiveis(todos, 'tarefa', function (t) { return t.dia === i && (!area || t.area === area); }).sort(function (a, b) { return (a.hora || '99').localeCompare(b.hora || '99') || a.criado - b.criado; }); }
   function carga(todos, i) { var l = doDia(todos, i), s = 0, k; for (k = 0; k < l.length; k++) if (!l[k].feito && !l[k].espera) s += +l[k].min || 0; return s; }
   // faculdade: o dia mais livre do último fim de semana antes da entrega. Sem fim de semana no meio: hoje
   function sugerirDia(todos, hoje, vence, area) {
@@ -58,7 +65,7 @@ var Nucleo = (function () {
     c = c.slice(-2).sort(function (a, b) { return carga(todos, a) - carga(todos, b) || a.localeCompare(b); });
     return c[0];
   }
-  function atrasadas(todos, hoje) { return lista(todos, 'tarefa', function (t) { return !t.feito && !t.espera && t.dia < hoje; }); }
+  function atrasadas(todos, hoje) { return visiveis(todos, 'tarefa', function (t) { return !t.feito && !t.espera && t.dia < hoje; }); }
 
   // ---------- questões ----------
   function textoCorrecao(itens) {
@@ -142,6 +149,6 @@ var Nucleo = (function () {
     if (f.preco > f.limite || (falta && !(f.volta > 0))) meses = -1; else if (falta) meses = Math.ceil(falta / f.volta);
     return { livre: livre, parcela: parcela, sobra: sobra, meses: meses, cabe: parcela <= sobra };
   }
-  return { FORMATO: FORMATO, TIPOS: TIPOS, AREAS: AREAS, CFG: CFG, iso: iso, data: data, somaDias: somaDias, isoValido: isoValido, fds: fds, minutos: minutos, novoId: novoId, vazio: vazio, valido: valido, juntar: juntar, guardar: guardar, apagar: apagar, lista: lista, cfg: cfg, perfil: perfil, doDia: doDia, carga: carga, sugerirDia: sugerirDia, atrasadas: atrasadas, textoCorrecao: textoCorrecao, lerCorrecao: lerCorrecao, lerSaude: lerSaude, compra: compra, assuntosDe: assuntosDe, painel: painel, SITS: SITS, CATS: CATS, pastaMat: pastaMat, catArq: catArq, arqsMat: arqsMat };
+  return { FORMATO: FORMATO, TIPOS: TIPOS, AREAS: AREAS, CFG: CFG, iso: iso, data: data, somaDias: somaDias, isoValido: isoValido, fds: fds, minutos: minutos, novoId: novoId, vazio: vazio, valido: valido, juntar: juntar, guardar: guardar, apagar: apagar, lista: lista, daConcluida: daConcluida, visiveis: visiveis, cfg: cfg, perfil: perfil, doDia: doDia, carga: carga, sugerirDia: sugerirDia, atrasadas: atrasadas, textoCorrecao: textoCorrecao, lerCorrecao: lerCorrecao, lerSaude: lerSaude, compra: compra, assuntosDe: assuntosDe, painel: painel, SITS: SITS, CATS: CATS, pastaMat: pastaMat, catArq: catArq, arqsMat: arqsMat };
 })();
 if (typeof module !== 'undefined') module.exports = Nucleo;

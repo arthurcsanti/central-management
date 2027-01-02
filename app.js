@@ -1,7 +1,7 @@
 // Central Management, celular: telas. Os botões são ligados por data-a (sem código dentro do HTML) e o que está sendo digitado fica em R até guardar.
 var App = (function () {
   'use strict';
-  var N = Nucleo, E = { tela: 'hoje', man: '', dia: '', filtro: '', aba: 'aulas', aula: '', vista: 'res', sim: '', i: 0, modal: null, viagem: '', trab: '', mat: '', mab: 'ass', ass: '' }, R = {}, atrasado = false, tGuarda = 0;
+  var N = Nucleo, E = { tela: 'hoje', man: '', dia: '', filtro: '', aba: 'aulas', aula: '', vista: 'res', sim: '', i: 0, modal: null, viagem: '', trab: '', mat: '', mab: 'ass', ass: '', fim: 0 }, R = {}, atrasado = false, tGuarda = 0;
   var SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], SEMN = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   var IC = { hoje: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', cal: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', acad: 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6', fin: 'M3 6h18v13H3zM3 10h18M7 15h4', sau: 'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z', via: 'M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', chat: 'M4 5h16v11H9l-5 4z', cfg: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6', mais: 'M12 5v14M5 12h14', menu: 'M4 6h16M4 12h16M4 18h16', ata: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5' };
   var TELAS = [['hoje', 'Hoje'], ['cal', 'Agenda'], ['acad', 'Faculdade'], ['sau', 'Saúde'], ['fin', 'Financeiro'], ['jogo', 'Desafio'], ['via', 'Viagens'], ['chat', 'Claude'], ['ata', 'Atalhos'], ['cfg', 'Ajustes']];
@@ -61,6 +61,9 @@ var App = (function () {
   function mat(id) { var m = Dados.pega(id); return m ? m.nome : 'Sem matéria'; }
   function ativas() { return materias().filter(function (m) { return !m.concluida; }); }   // concluída fica guardada, mas sai da agenda e das listas de escolha
   function opMat(vaz, atual) { return (vaz ? [['', vaz]] : []).concat(materias().filter(function (m) { return !m.concluida || m.id === atual; }).map(function (m) { return [m.id, m.nome]; })); }
+  // o que é de matéria concluída só aparece nas listas depois de Mostrar concluídas
+  function ve(x) { return !!E.fim || !N.daConcluida(T(), x); }
+  function botaoFim() { var n = materias().length - ativas().length; return n ? '<div class="linha topo">' + bt('verFim', E.fim ? 'Esconder concluídas' : 'Mostrar concluídas (' + n + ')', '', 'm') + '</div>' : ''; }
   function daGrade(dia) { var d = N.data(dia).getDay(); return ativas().filter(function (m) { return (m.dias || []).indexOf(d) >= 0; }); }
   function porDia(a, b) { return String(a.dia || '').localeCompare(b.dia || ''); }
   // grava, e só depois de o aparelho confirmar é que avisa. O Drive tem o próprio aviso, no alto da tela
@@ -95,9 +98,9 @@ var App = (function () {
     return '<div class="dia">' + p1(a, b, 'prof', 'Profissional') + p1(b, d, 'pess', 'Pessoal') + p1(d, f, 'acad', 'Acad.') + '<i style="left:' + Math.max(0, Math.min(100, (min() - a) / tot * 100)) + '%"></i></div>';
   }
   function eventos(dia) {
-    return L('evento', function (x) { return x.dia === dia || (x.ate && x.dia <= dia && x.ate >= dia); })
-      .concat(L('prova', function (x) { return x.dia === dia; }).map(function (x) { return { id: x.id, tipo: 'prova', area: 'acad', t: 'Prova: ' + mat(x.materia) }; }))
-      .concat(L('trabalho', function (x) { return x.vence === dia; }).map(function (x) { return { id: x.id, tipo: 'trabalho', area: 'acad', t: 'Entrega: ' + x.t }; }))
+    return N.visiveis(T(), 'evento', function (x) { return x.dia === dia || (x.ate && x.dia <= dia && x.ate >= dia); })
+      .concat(N.visiveis(T(), 'prova', function (x) { return x.dia === dia; }).map(function (x) { return { id: x.id, tipo: 'prova', area: 'acad', t: 'Prova: ' + mat(x.materia) }; }))
+      .concat(N.visiveis(T(), 'trabalho', function (x) { return x.vence === dia; }).map(function (x) { return { id: x.id, tipo: 'trabalho', area: 'acad', t: 'Entrega: ' + x.t }; }))
       .concat(L('viagem', function (x) { return x.de <= dia && x.ate >= dia; }).map(function (x) { return { id: x.id, tipo: 'viagem', area: 'pess', t: 'Viagem: ' + x.t }; }))
       .concat(Agenda.dia(dia).filter(function (g) { return !L('evento', function (x) { return x.dia === g.dia && String(x.t).trim().toLowerCase() === g.t.toLowerCase(); }).length; }))
       .concat(contasDoDia(dia)).concat(cenDatas(dia, dia));
@@ -177,8 +180,8 @@ var App = (function () {
   function linhaArq(id) { var a = Dados.pega(id); return a ? '<div class="kv"><span>' + e(a.nome) + '<br><span class="sel ' + (a.drive ? 'ok">no Drive' : 'avi">neste aparelho') + '</span></span><span class="linha">' + bt('verArq', 'Ver', id, 'm') + bt('pedeTirar', 'Tirar', id, 'm') + '</span></div>' : ''; }
   function sobe(alvo, k, t, img) { return '<label class="solta"><input type="file" multiple' + (img ? ' accept="image/*"' : '') + ' data-m="sobe" data-v="' + e(alvo) + '|' + k + '">' + t + '</label>'; }
   F.aulas = function () {
-    var l = L('aula').sort(function (a, b) { return porDia(b, a) || b.criado - a.criado; }), a = Dados.pega(E.aula), o = '<div class="linha baixo">' + bt('colar', 'Colar transcrição', '', 'p') + bt('novaAula', 'Nova aula ou palestra') + '</div>';
-    if (!a) return o + cx('Aulas guardadas', l.length ? l.map(function (x) { return '<button type="button" class="item" data-a="aula" data-v="' + e(x.id) + '"><b>' + e(x.t) + '</b><span class="mudo">' + (x.materia ? e(mat(x.materia)) : 'Fora da grade') + ', ' + brs(x.dia) + (x.resumo ? '' : x.transcricao ? ' · resumo pendente' : ' · sem transcrição') + '</span></button>'; }).join('') : vazio('Nenhuma aula ainda. No Gravador, toque em três pontos, Copiar Transcrição, e cole aqui.'), 'a-acad');
+    var l = L('aula').filter(ve).sort(function (a, b) { return porDia(b, a) || b.criado - a.criado; }), a = Dados.pega(E.aula), o = '<div class="linha baixo">' + bt('colar', 'Colar transcrição', '', 'p') + bt('novaAula', 'Nova aula ou palestra') + '</div>';
+    if (!a) return o + cx('Aulas guardadas', l.length ? l.map(function (x) { return '<button type="button" class="item" data-a="aula" data-v="' + e(x.id) + '"><b>' + e(x.t) + '</b><span class="mudo">' + (x.materia ? e(mat(x.materia)) : 'Fora da grade') + ', ' + brs(x.dia) + (x.resumo ? '' : x.transcricao ? ' · resumo pendente' : ' · sem transcrição') + '</span></button>'; }).join('') : vazio('Nenhuma aula ainda. No Gravador, toque em três pontos, Copiar Transcrição, e cole aqui.'), 'a-acad') + botaoFim();
     var c = E.vista === 'res' ? (a.resumo ? nl(a.resumo) : vazio(a.transcricao ? 'O Claude escreve o resumo quando o computador ligar.' : 'Cole a transcrição para ter o resumo.')) + avisosAula(a)
       : E.vista === 'tr' ? (a.transcricao ? nl(a.transcricao) : vazio('Ainda sem transcrição.')) + bt('colarNa', 'Colar transcrição', a.id, 'p')
         : E.vista === 'fo' ? (a.fotos || []).map(linhaArq).join('') + sobe(a.id, 'fotos', 'Adicionar fotos do quadro', 1) : (a.arqs || []).map(linhaArq).join('') + sobe(a.id, 'arqs', 'Adicionar arquivos da aula');
@@ -199,22 +202,22 @@ var App = (function () {
     return '<h3 class="topo">Prova feita</h3>' + kv('Nota', typeof p.nota === 'number' ? '<b>' + String(p.nota).replace('.', ',') + '</b>' : '<span class="mudo">sem nota</span>') + (c ? '<p><span class="sel ok">Acertei</span> ' + e(c) + '</p>' : '') + (er ? '<p><span class="sel err">Errei</span> ' + e(er) + '</p>' : '') + (p.coment ? nl(p.coment) : '') + (p.arqs || []).map(linhaArq).join('') + sobe(p.id, 'arqs', 'Juntar foto ou PDF da prova') + '<div class="linha topo">' + ((p.arqs || []).length ? btPede('prova', p.id, 'Pedir ao Claude para ler') : '') + bt('provaNota', 'Anotar o resultado', p.id, 'm') + '</div>';
   }
   F.provas = function () {
-    var h = hoje(), l = L('prova').sort(porDia), fut = l.filter(function (p) { return p.dia >= h; }), pas = l.filter(function (p) { return p.dia < h; }).reverse();
-    return '<div class="linha baixo">' + bt('editaProva', 'Nova prova', '', 'p') + '</div>' + (fut.length ? '<div class="gm">' + fut.map(umaProva).join('') + '</div>' : cx('', vazio('Nenhuma prova marcada.'))) + (pas.length ? '<h2 class="topo">Já passaram</h2><div class="gm">' + pas.slice(0, 10).map(umaProva).join('') + '</div>' : '');
+    var h = hoje(), l = L('prova').filter(ve).sort(porDia), fut = l.filter(function (p) { return p.dia >= h; }), pas = l.filter(function (p) { return p.dia < h; }).reverse();
+    return '<div class="linha baixo">' + bt('editaProva', 'Nova prova', '', 'p') + '</div>' + (fut.length ? '<div class="gm">' + fut.map(umaProva).join('') + '</div>' : cx('', vazio('Nenhuma prova marcada.'))) + (pas.length ? '<h2 class="topo">Já passaram</h2><div class="gm">' + pas.slice(0, 10).map(umaProva).join('') + '</div>' : '') + botaoFim();
   };
   // ---------- questões ----------
   function resp(s, id) { return s.resp && s.resp[id]; }
   function itens(s) { return (s.questoes || []).map(function (id, i) { return { n: i + 1, id: id, q: Dados.pega(id) }; }).filter(function (x) { return x.q; }); }
   function baralha(l) { var i, k, x; for (i = l.length - 1; i > 0; i--) { k = Math.floor(Math.random() * (i + 1)); x = l[i]; l[i] = l[k]; l[k] = x; } return l; }
-  function daSemana() { var h = hoje(), de = N.somaDias(h, -7), o = []; L('aula', function (a) { return a.dia >= de && a.dia <= h; }).forEach(function (a) { o = o.concat(baralha(L('questao', function (q) { return q.aula === a.id; })).slice(0, 10)); }); return o; }
+  function daSemana() { var h = hoje(), de = N.somaDias(h, -7), o = []; N.visiveis(T(), 'aula', function (a) { return a.dia >= de && a.dia <= h; }).forEach(function (a) { o = o.concat(baralha(L('questao', function (q) { return q.aula === a.id; })).slice(0, 10)); }); return o; }
   F.quest = function () {
     var s = Dados.pega(E.sim); if (s) return s.fim ? resultado(s) : fazendo(s);
-    var sem = daSemana().length, ab = L('simulado', function (x) { return !x.fim; }).sort(function (a, b) { return b.ini - a.ini; }), ff = L('simulado', function (x) { return x.fim; }).sort(function (a, b) { return b.fim - a.fim; });
-    var ms = materias().map(function (m) { return [m, L('questao', function (q) { return q.materia === m.id; }).length]; }).filter(function (x) { return !x[0].concluida || x[1]; });
+    var sem = daSemana().length, simVe = function (x) { var q = itens(x); return !q.length || q.some(function (y) { return ve(y.q); }); }, ab = L('simulado', function (x) { return !x.fim && simVe(x); }).sort(function (a, b) { return b.ini - a.ini; }), ff = L('simulado', function (x) { return x.fim && simVe(x); }).sort(function (a, b) { return b.fim - a.fim; });
+    var ms = materias().map(function (m) { return [m, L('questao', function (q) { return q.materia === m.id; }).length]; }).filter(function (x) { return !x[0].concluida || (E.fim && x[1]); });
     return (ab.length ? cx('Continuar', ab.map(function (x) { return kv(brs(x.dia) + ', ' + pl(itens(x).length, 'questão', 'questões'), bt('simulado', 'Continuar', x.id, 'm p')); }).join(''), 'a-acad aviso') : '')
       + '<div class="gm">' + cx('Simulado da semana', '<p>Até 10 questões de cada aula dos últimos 7 dias, misturadas. As respostas aparecem só no final.</p>' + (sem ? bt('simular', 'Começar com ' + pl(sem, 'questão', 'questões'), 'semana', 'p') : vazio('Ainda não há questões das aulas da semana.')), 'a-acad')
       + cx('Por matéria', ms.length ? ms.map(function (x) { return '<div class="kv"><span>' + e(x[0].nome) + '<br><span class="mudo">' + pl(x[1], 'questão', 'questões') + '</span></span><span class="linha">' + (x[1] ? bt('simular', 'Fazer', x[0].id, 'm') : '') + btPede('questoes', x[0].id, 'Pedir mais') + '</span></div>'; }).join('') : vazio('Cadastre as matérias na aba Matérias.'), 'a-acad') + '</div>'
-      + (ff.length ? cx('Simulados feitos', ff.slice(0, 20).map(function (x) { var p = placar(x); return kv(brs(x.dia) + (p.ob ? ', ' + p.ok + ' de ' + p.ob + ' nas objetivas' : '') + (p.falta ? '<br><span class="sel avi">' + pl(p.falta, 'aberta a corrigir', 'abertas a corrigir') + '</span>' : ''), bt('simulado', 'Ver', x.id, 'm')); }).join('')) : '');
+      + (ff.length ? cx('Simulados feitos', ff.slice(0, 20).map(function (x) { var p = placar(x); return kv(brs(x.dia) + (p.ob ? ', ' + p.ok + ' de ' + p.ob + ' nas objetivas' : '') + (p.falta ? '<br><span class="sel avi">' + pl(p.falta, 'aberta a corrigir', 'abertas a corrigir') + '</span>' : ''), bt('simulado', 'Ver', x.id, 'm')); }).join('')) : '') + botaoFim();
   };
   function placar(s) { var o = { ob: 0, ok: 0, falta: 0, err: [] }; itens(s).forEach(function (x) { if (x.q.a) { o.ob++; if (resp(s, x.id) === x.q.c) o.ok++; else o.err.push(x); } else { var nt = (s.notas || {})[x.id]; if (!nt) o.falta++; else if (nt.nota < 6) o.err.push(x); } }); return o; }
   function fazendo(s) {
@@ -243,8 +246,8 @@ var App = (function () {
   F.trab = function () {
     var t = Dados.pega(E.trab), h = hoje();
     if (t) return bt('trab', 'Todos os trabalhos', '', 'm baixo') + cx(e(t.t), kv('Matéria', e(mat(t.materia))) + kv('Entrega', brs(t.vence)) + kv(t.grupo ? 'Em grupo' : 'Individual', e((t.nomes || []).join(', ') || 'sem nomes')) + (t.pedido ? '<h3 class="topo">O que o professor pediu</h3>' + nl(t.pedido) : '') + '<h3 class="topo">Arquivos</h3>' + (t.arqs || []).map(linhaArq).join('') + sobe(t.id, 'arqs', 'Adicionar arquivo') + textoTrab(t.campos) + ((t.refs || []).length ? '<h3 class="topo">Referências</h3>' + t.refs.map(umaRef).join('') : '') + '<div class="linha topo">' + btPede('trabalho', t.id, 'Pedir ao Claude') + bt('trabPronto', t.estado === 'entregue' ? 'Reabrir' : 'Marcar como entregue', t.id, 'm') + bt('editaTrab', 'Editar', t.id, 'm') + bt('pedeApagar', 'Apagar', t.id, 'm') + '</div>', 'a-acad');
-    var l = L('trabalho').sort(function (a, b) { return (a.estado === 'entregue') - (b.estado === 'entregue') || String(a.vence).localeCompare(b.vence); });
-    return '<div class="linha baixo">' + bt('editaTrab', 'Novo trabalho', '', 'p') + '</div>' + cx('Trabalhos', l.length ? l.map(function (x) { return '<button type="button" class="item" data-a="trab" data-v="' + e(x.id) + '"><b>' + e(x.t) + '</b><span class="mudo">' + e(mat(x.materia)) + ', ' + (x.estado === 'entregue' ? 'entregue' : 'entrega ' + brs(x.vence) + (x.vence < h ? ' (passou)' : '')) + '</span></button>'; }).join('') : vazio('Nenhum trabalho.'), 'a-acad');
+    var l = L('trabalho').filter(ve).sort(function (a, b) { return (a.estado === 'entregue') - (b.estado === 'entregue') || String(a.vence).localeCompare(b.vence); });
+    return '<div class="linha baixo">' + bt('editaTrab', 'Novo trabalho', '', 'p') + '</div>' + cx('Trabalhos', l.length ? l.map(function (x) { return '<button type="button" class="item" data-a="trab" data-v="' + e(x.id) + '"><b>' + e(x.t) + '</b><span class="mudo">' + e(mat(x.materia)) + ', ' + (x.estado === 'entregue' ? 'entregue' : 'entrega ' + brs(x.vence) + (x.vence < h ? ' (passou)' : '')) + '</span></button>'; }).join('') : vazio('Nenhum trabalho.'), 'a-acad') + botaoFim();
   };
   function sit(s) { var x = N.SITS[s]; return '<span class="sel ' + x[1] + '">' + x[0] + '</span>'; }
   function lista(l) { return (l || []).length ? '<ul class="passos">' + l.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : ''; }
@@ -258,7 +261,7 @@ var App = (function () {
     var ab = Dados.pega(E.mat); if (ab) return paginaMat(ab);
     var l = ativas(), fim = materias().filter(function (m) { return m.concluida; }).sort(function (a, b) { return String(b.periodo || '').localeCompare(String(a.periodo || '')); }), sem = l.filter(function (m) { return !(m.dias || []).length; });
     return '<div class="linha baixo">' + bt('editaMat', 'Nova matéria', '', 'p') + '</div>' + (l.length ? '<div class="gm">' + l.map(cartaoMat).join('') + '</div>' : '') + cx('Matéria de cada dia', [1, 2, 3, 4, 5, 6].map(function (d) { var g = l.filter(function (m) { return (m.dias || []).indexOf(d) >= 0; }); return d === 6 && !g.length ? '' : kv(SEMN[d], g.map(function (m) { return bt('editaMat', e(m.nome), m.id, 'm'); }).join(' ') || '<span class="mudo">livre</span>'); }).join('') + (sem.length ? kv('Sem dia', sem.map(function (m) { return bt('editaMat', e(m.nome), m.id, 'm'); }).join(' ')) : ''), 'a-acad estreita')
-      + (fim.length ? '<h2 class="topo baixo">Concluídas</h2><div class="gm">' + fim.map(cartaoMat).join('') + '</div>' : '');
+      + botaoFim() + (fim.length && E.fim ? '<h2 class="topo baixo">Concluídas</h2><div class="gm">' + fim.map(cartaoMat).join('') + '</div>' : '');
   };
   // ---------- página da matéria ----------
   function paginaMat(m) {
@@ -690,6 +693,7 @@ var App = (function () {
       N.assuntosDe(T(), p.materia).forEach(function (a) { var k = v('rp.a.' + a.id, (p.certos || []).indexOf(a.id) >= 0 ? 'c' : (p.errados || []).indexOf(a.id) >= 0 ? 'e' : ''); if (k === 'c') c.push(a.id); if (k === 'e') er.push(a.id); });
       return grava(Dados.com(id, { nota: t ? x : null, certos: c, errados: er, coment: v('rp.t', p.coment).trim() }), 'Resultado guardado.', function () { fecha(); limpa('rp.'); });
     },
+    verFim: function () { E.fim = E.fim ? 0 : 1; des(); },
     editaMat: function (id) { abre('materia', { id: id }, 'mt.'); }, mtDia: function (i) { var d = dias(Dados.pega(E.modal.id) || {}), k = d.indexOf(+i); if (k < 0) d.push(+i); else d.splice(k, 1); R['mt.dias'] = d.sort().join(','); des(); }, mtFim: function (x) { R['mt.fim'] = x; des(); },
     guardaMat: function (id) { var m = Dados.pega(id) || {}, t = v('mt.nome', m.nome).trim(), d = dias(m); if (!t) return toast('Escreva o nome da matéria.', true); return grava(function (tt) { return Object.assign({}, id ? tt[id] : { tipo: 'materia' }, { nome: t, dias: d, prof: v('mt.prof', m.prof).trim(), curso: v('mt.curso', m.curso).trim(), inst: v('mt.inst', m.inst).trim(), periodo: v('mt.periodo', m.periodo).trim(), sobre: v('mt.sobre', m.sobre).trim(), concluida: v('mt.fim', m.concluida ? 1 : 0) === '1' ? 1 : 0 }); }, 'Matéria guardada.', function () { fecha(); limpa('mt.'); }); },
 
